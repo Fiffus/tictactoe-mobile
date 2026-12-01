@@ -23,6 +23,7 @@ import {
 } from 'ionicons/icons';
 
 import { UserService } from '../../services/user.service';
+import { BluetoothService } from '../../services/bluetooth.service';
 
 @Component({
   selector: 'app-settings',
@@ -45,6 +46,7 @@ import { UserService } from '../../services/user.service';
 })
 export class SettingsPage implements OnInit {
   readonly userService = inject(UserService);
+  readonly bluetooth = inject(BluetoothService);
 
   playerName = '';
   saving = false;
@@ -79,6 +81,14 @@ export class SettingsPage implements OnInit {
       console.error('Could not save player name.', error);
     } finally {
       this.saving = false;
+    }
+  }
+
+  async enableBluetooth(): Promise<void> {
+    try {
+      await this.bluetooth.enable();
+    } catch (error) {
+      console.error('Could not enable Bluetooth:', error);
     }
   }
 }

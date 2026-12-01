@@ -4,12 +4,6 @@
   </ion-toolbar>
 </ion-header>
 <ion-content [fullscreen]="true">
-  <ion-header collapse="condense">
-    <ion-toolbar>
-      <ion-title size="large">Settings</ion-title>
-    </ion-toolbar>
-  </ion-header>
-
   <div class="settings-container">
     <ion-card class="settings-card">
       <ion-card-content>
@@ -63,7 +57,9 @@
               Enable Bluetooth to discover and connect with nearby players.
             </p>
           </div>
-          <ion-toggle></ion-toggle>
+          <ion-button expand="block" (click)="enableBluetooth()">
+            Enable
+          </ion-button>
         </div>
       </ion-card-content>
     </ion-card>

@@ -50,7 +50,7 @@ export class UserService {
     const existingUser = this.userState();
 
     const user: UserData = {
-      id: existingUser?.id ?? await this.createId(name),
+      id: existingUser?.id ?? crypto.randomUUID(),
       name,
     };
 
