@@ -12,6 +12,11 @@ export const routes: Routes = [
           import('../pages/home/home.page').then(m => m.HomePage),
       },
       {
+        path: 'game',
+        loadComponent: () =>
+          import('../game/game.page').then(m => m.GamePage),
+      },
+      {
         path: 'statistics',
         loadComponent: () =>
           import('../pages/statistics/statistics.page').then(m => m.StatisticsPage),
@@ -26,6 +31,7 @@ export const routes: Routes = [
         redirectTo: 'home',
         pathMatch: 'full',
       },
+
     ],
   },
   {

@@ -1,10 +1,37 @@
 <ion-header [translucent]="true">
   <ion-toolbar>
-    <ion-title>Tic Tac Toe</ion-title>
+    <ion-title>Tic-Tac-Toe ({{ boardSize }}×{{ boardSize }})</ion-title>
   </ion-toolbar>
+</ion-header>
 
-  <ion-content [fullscreen] = "true">
-    <div class = "game-container">
-      <p>Game board ({{ boardSize() }}×{{ boardSize() }})</p>
+<ion-content [fullscreen]="true" class="ion-padding">
+  <div class="game-wrapper">
+    <ion-segment [value]="boardSize" (ionChange)="onSizeChange($event)">
+      @for (size of availableSizes; track size) {
+        <ion-segment-button [value]="size">
+          <ion-label>{{ size }}×{{ size }}</ion-label>
+        </ion-segment-button>
+      }
+    </ion-segment>
+
+    <p class="turn-info">Na tahu: <strong>{{ currentPlayer }}</strong></p>
+
+    <div class="board" [style.--board-size]="boardSize">
+      @for (cell of board; track $index) {
+        <button
+          type="button"
+          class="cell"
+          [class.x]="cell === 'X'"
+          [class.o]="cell === 'O'"
+          (click)="makeMove($index)"
+        >
+          {{ cell }}
+        </button>
+      }
     </div>
-  </ion-content>
+
+    <ion-button expand="block" fill="outline" (click)="resetBoard()">
+      Resetovat plochu
+    </ion-button>
+  </div>
+</ion-content>
