@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   IonHeader,
@@ -10,6 +10,7 @@ import {
   IonLabel,
   IonButton,
 } from '@ionic/angular';
+import { GameStatsService } from '../services/game-stats.service';
 
 type CellValue = 'X' | 'O' | '';
 type Player = 'X' | 'O';
@@ -43,6 +44,8 @@ interface WinResult {
   ],
 })
 export class GamePage {
+  private readonly statsService = inject(GameStatsService);
+
   readonly availableSizes = [3, 5, 7];
   boardSize = 3;
   board: CellValue[] = [];
@@ -51,6 +54,7 @@ export class GamePage {
   isDraw = false;
   winningCells: number[] = [];
   winLine: WinLineStyle | null = null;
+  private resultRecorded = false;
 
   constructor() {
     this.resetBoard();
@@ -86,11 +90,13 @@ export class GamePage {
       this.winner = this.currentPlayer;
       this.winningCells = win.cells;
       this.winLine = this.buildWinLine(win.cells);
+      this.recordGameResult('win', this.currentPlayer);
       return;
     }
 
     if (this.board.every((cell) => cell !== '')) {
       this.isDraw = true;
+      this.recordGameResult('draw');
       return;
     }
 
@@ -104,6 +110,20 @@ export class GamePage {
     this.isDraw = false;
     this.winningCells = [];
     this.winLine = null;
+    this.resultRecorded = false;
+  }
+
+  private recordGameResult(type: 'win' | 'draw', winner?: Player): void {
+    if (this.resultRecorded) {
+      return;
+    }
+    this.resultRecorded = true;
+
+    if (type === 'win' && winner) {
+      this.statsService.recordWin(winner);
+    } else {
+      this.statsService.recordDraw();
+    }
   }
 
   private findWinningLine(lastIndex: number, player: Player): WinResult | null {
