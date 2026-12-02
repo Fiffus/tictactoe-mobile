@@ -14,7 +14,15 @@
       }
     </ion-segment>
 
-    <p class="turn-info">Na tahu: <strong>{{ currentPlayer }}</strong></p>
+    <p class="turn-info">
+      @if (winner) {
+        Vyhrál hráč: <strong>{{ winner }}</strong>
+      } @else if (isDraw) {
+        <strong>Remíza!</strong>
+      } @else {
+        Na tahu: <strong>{{ currentPlayer }}</strong> (na {{ winLength }} v řadě)
+      }
+    </p>
 
     <div class="board" [style.--board-size]="boardSize">
       @for (cell of board; track $index) {
@@ -23,10 +31,23 @@
           class="cell"
           [class.x]="cell === 'X'"
           [class.o]="cell === 'O'"
+          [class.winning]="winningCells.includes($index)"
+          [disabled]="!!winner || isDraw || cell !== ''"
           (click)="makeMove($index)"
         >
           {{ cell }}
         </button>
+      }
+
+      @if (winLine) {
+        <svg class="win-line" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <line
+            [attr.x1]="winLine.x1"
+            [attr.y1]="winLine.y1"
+            [attr.x2]="winLine.x2"
+            [attr.y2]="winLine.y2"
+          />
+        </svg>
       }
     </div>
 

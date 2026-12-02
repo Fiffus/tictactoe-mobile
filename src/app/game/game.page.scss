@@ -13,6 +13,7 @@
 }
 
 .board {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(var(--board-size, 3), 1fr);
   gap: 4px;
@@ -21,6 +22,8 @@
 }
 
 .cell {
+  position: relative;
+  overflow: hidden;
   aspect-ratio: 1 / 1;
   border: 1px solid var(--ion-color-medium);
   border-radius: 6px;
@@ -33,6 +36,7 @@
   justify-content: center;
   padding: 0;
   cursor: pointer;
+  transition: opacity 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 
   &.x {
     color: var(--ion-color-primary);
@@ -40,5 +44,26 @@
 
   &.o {
     color: var(--ion-color-warning);
+  }
+
+  &.winning {
+    border-color: var(--ion-color-success);
+    background: rgba(var(--ion-color-success-rgb, 45, 211, 111), 0.16);
+    opacity: 1;
+  }
+}
+
+.win-line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+
+  line {
+    stroke: var(--ion-color-success, #2dd36f);
+    stroke-width: 2.2;
+    stroke-linecap: round;
   }
 }
