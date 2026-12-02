@@ -1,0 +1,87 @@
+<ion-header [translucent]="true">
+  <ion-toolbar>
+    <ion-title>Home</ion-title>
+  </ion-toolbar>
+</ion-header>
+<ion-content [fullscreen]="true">
+  <div class="home-container">
+    <ion-card class="game-card">
+      <ion-card-content>
+        <div class="game-icon">
+          <ion-icon name="game-controller-outline"></ion-icon>
+        </div>
+
+        <h1>Ready to play?</h1>
+        <p class="subtitle">Challenge someone nearby!</p>
+
+        @if (mode === 'idle') {
+        <div class="actions">
+          <ion-button class="play-button" expand="block" (click)="hostGame()">
+            <ion-icon slot="start" name="radio-outline"></ion-icon>
+            Host a game
+          </ion-button>
+
+          <ion-button class="search-button" expand="block" fill="outline" (click)="findGames()">
+            <ion-icon slot="start" name="search-outline"></ion-icon>
+            Find a game
+          </ion-button>
+        </div>
+        }
+
+        @if (mode !== 'idle') {
+        <div class="connection-status">
+          <span class="status-indicator" [class.connected]="mode === 'connected'">
+          </span>
+          <h2>{{ statusText }}</h2>
+        </div>
+        }
+
+        @if (mode === 'searching' || mode === 'hosting') {
+        <ion-spinner name="crescent"></ion-spinner>
+        }
+
+        @if (mode === 'searching') {
+        <div class="peer-list">
+          <h3>Nearby players</h3>
+
+          @if (bluetooth.peers().length === 0) {
+          <p class="empty-message">
+            No games found yet. Keep searching...
+          </p>
+          }
+
+          <ion-list lines="none">
+            @for (peer of bluetooth.peers(); track peer.deviceId) {
+            <ion-item>
+              <ion-icon slot="start" name="bluetooth-outline">
+              </ion-icon>
+
+              <ion-label>
+                <h2>{{ peer.name }}</h2>
+                <p>Signal strength: {{ peer.rssi }} dBm</p>
+              </ion-label>
+
+              <ion-button slot="end" size="small" (click)="joinGame(peer)">
+                Join
+              </ion-button>
+            </ion-item>
+            }
+          </ion-list>
+        </div>
+        }
+
+        @if (errorMessage) {
+        <p class="error-message">{{ errorMessage }}</p>
+        }
+
+        @if (mode !== 'idle') {
+        <ion-button class="stop-button" expand="block" fill="outline" (click)="stop()">
+          <ion-icon slot="start" name="close-outline"></ion-icon>
+          {{ mode === 'connected' ? 'Disconnect' : 'Cancel' }}
+        </ion-button>
+        }
+
+      </ion-card-content>
+    </ion-card>
+  </div>
+</ion-content>

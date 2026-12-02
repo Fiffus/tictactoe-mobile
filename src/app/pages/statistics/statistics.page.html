@@ -1,0 +1,60 @@
+<ion-header [translucent]="true">
+  <ion-toolbar>
+    <ion-title>Statistics</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true">
+
+  <div class="statistics-container">
+
+    <div class="overview">
+      <div class="overview-card">
+        <span class="overview-value">{{ totalGames }}</span>
+        <span class="overview-label">Games</span>
+      </div>
+
+      <div class="overview-card">
+        <span class="overview-value">{{ totalWins }}</span>
+        <span class="overview-label">Wins</span>
+      </div>
+
+      <div class="overview-card">
+        <span class="overview-value">{{ winRate }}%</span>
+        <span class="overview-label">Win rate</span>
+      </div>
+    </div>
+
+    <h2 class="section-title">Match history</h2>
+
+    @if (history.length === 0) {
+    <div class="empty-state">
+      <h3>No games yet</h3>
+      <p>Your completed games will appear here.</p>
+    </div>
+    }
+
+    @for (match of history; track match.id) {
+    <ion-card class="history-card" [class.won]="match.result === 'win'" [class.lost]="match.result === 'loss'"
+      [class.draw]="match.result === 'draw'">
+
+      <ion-card-content>
+
+        <div class="history-header">
+          <h2>Against: {{ match.adversary.name }}</h2>
+
+          <span class="result-badge" [class.won]="match.result === 'win'" [class.lost]="match.result === 'loss'"
+            [class.draw]="match.result === 'draw'">
+            {{ match.result | titlecase }}
+          </span>
+        </div>
+
+        <div class="match-date">
+          {{ match.playedAt | date:'medium' }}
+        </div>
+
+      </ion-card-content>
+    </ion-card>
+    }
+  </div>
+</ion-content>
