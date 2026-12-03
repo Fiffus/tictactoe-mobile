@@ -1,58 +1,68 @@
 <ion-header [translucent]="true">
   <ion-toolbar>
-    <ion-title>Tic-Tac-Toe ({{ boardSize }}×{{ boardSize }})</ion-title>
+    <ion-title>
+      @if (sizeChosen) {
+        Tic-Tac-Toe ({{ boardSize }}×{{ boardSize }})
+      } @else {
+        Tic-Tac-Toe – výběr velikosti
+      }
+    </ion-title>
   </ion-toolbar>
 </ion-header>
 
 <ion-content [fullscreen]="true" class="ion-padding">
   <div class="game-wrapper">
-    <ion-segment [value]="boardSize" (ionChange)="onSizeChange($event)">
-      @for (size of availableSizes; track size) {
-        <ion-segment-button [value]="size">
-          <ion-label>{{ size }}×{{ size }}</ion-label>
-        </ion-segment-button>
-      }
-    </ion-segment>
+    @if (!sizeChosen) {
+      <p class="turn-info">Vyber velikost mřížky před spuštěním:</p>
 
-    <p class="turn-info">
-      @if (winner) {
-        Vyhrál hráč: <strong>{{ currentPlayerName }}</strong>
-      } @else if (isDraw) {
-        <strong>Remíza!</strong>
-      } @else {
-        Na tahu: <strong>{{ currentPlayerName }}</strong> (na {{ winLength }} v řadě)
-      }
-    </p>
+      <div class="size-picker">
+        @for (size of availableSizes; track size) {
+          <ion-button expand="block" (click)="chooseSize(size)">
+            {{ size }}×{{ size }}
+          </ion-button>
+        }
+      </div>
+    } @else {
+      <ion-button expand="block" fill="outline" size="small" (click)="backToSizeSelection()">
+        Změnit velikost
+      </ion-button>
 
-    <div class="board" [style.--board-size]="boardSize">
-      @for (cell of board; track $index) {
-        <button
-          type="button"
-          class="cell"
-          [class.x]="cell === 'X'"
-          [class.o]="cell === 'O'"
-          [class.winning]="winningCells.includes($index)"
-          [disabled]="!!winner || isDraw || cell !== ''"
-          (click)="makeMove($index)"
-        >
-          {{ cell }}
-        </button>
-      }
+      <p class="turn-info">
+        @if (winner) {
+          Vyhrál hráč: <strong>{{ currentPlayerName }}</strong>
+        } @else if (isDraw) {
+          <strong>Remíza!</strong>
+        } @else {
+          Na tahu: <strong>{{ currentPlayerName }}</strong> (na {{ winLength }} v řadě)
+        }
+      </p>
 
-      @if (winLine) {
-        <svg class="win-line" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <line
-            [attr.x1]="winLine.x1"
-            [attr.y1]="winLine.y1"
-            [attr.x2]="winLine.x2"
-            [attr.y2]="winLine.y2"
-          />
-        </svg>
-      }
-    </div>
+      <div class="board" [style.--board-size]="boardSize">
+        @for (cell of board; track $index) {
+          <button
+            type="button"
+            class="cell"
+            [class.x]="cell === 'X'"
+            [class.o]="cell === 'O'"
+            [class.winning]="winningCells.includes($index)"
+            [disabled]="!!winner || isDraw || cell !== ''"
+            (click)="makeMove($index)"
+          >
+            {{ cell }}
+          </button>
+        }
 
-    <ion-button expand="block" fill="outline" (click)="resetBoard()">
-      Resetovat plochu
-    </ion-button>
+        @if (winLine) {
+          <svg class="win-line" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <line
+              [attr.x1]="winLine.x1"
+              [attr.y1]="winLine.y1"
+              [attr.x2]="winLine.x2"
+              [attr.y2]="winLine.y2"
+            />
+          </svg>
+        }
+      </div>
+    }
   </div>
 </ion-content>

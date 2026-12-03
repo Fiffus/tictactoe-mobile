@@ -1,18 +1,16 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, effect, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   IonHeader,
   IonToolbar,
   IonTitle,
   IonContent,
-  IonSegment,
-  IonSegmentButton,
-  IonLabel,
   IonButton,
 } from '@ionic/angular';
+import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { UserService } from '../services/user.service';
 import { MatchService } from '../services/match.service';
-import { BluetoothService } from '../services/bluetooth.service';
+import { BluetoothService, type GameMessage } from '../services/bluetooth.service';
 import { type UserData } from '../models/user';
 import { type MatchResult } from '../models/match';
 
@@ -41,9 +39,6 @@ interface WinResult {
     IonToolbar,
     IonTitle,
     IonContent,
-    IonSegment,
-    IonSegmentButton,
-    IonLabel,
     IonButton,
   ],
 })
@@ -53,6 +48,7 @@ export class GamePage implements OnInit {
   private readonly bluetoothService = inject(BluetoothService);
 
   readonly availableSizes = [3, 5, 7];
+  sizeChosen = false;
   boardSize = 3;
   board: CellValue[] = [];
   currentPlayer: Player = 'X';
@@ -61,14 +57,35 @@ export class GamePage implements OnInit {
   winningCells: number[] = [];
   winLine: WinLineStyle | null = null;
   private resultRecorded = false;
+  private lastProcessedMessage: GameMessage | null = null;
 
   constructor() {
     this.resetBoard();
+
+    effect(() => {
+      const msg = this.bluetoothService.lastMessage();
+      if (!msg || msg === this.lastProcessedMessage) {
+        return;
+      }
+      this.lastProcessedMessage = msg;
+
+      if (msg.t === 'move') {
+        const index = msg.y * this.boardSize + msg.x;
+        this.applyMove(index, false);
+      }
+    });
   }
 
   async ngOnInit(): Promise<void> {
     await this.userService.initialize();
     await this.matchService.initialize();
+  }
+
+  private get localPlayer(): Player {
+    if (!this.bluetoothService.connected()) {
+      return 'X';
+    }
+    return this.bluetoothService.currentMode === 'central' ? 'O' : 'X';
   }
 
   get winLength(): number {
@@ -82,48 +99,89 @@ export class GamePage implements OnInit {
   }
 
   get currentPlayerName(): string {
-    if (this.currentPlayer === 'X') {
-      return this.userService.user()?.name || 'X';
-    }
-
+    const localName = this.userService.user()?.name || 'X';
     const connectedPeer = this.bluetoothService.connected()
       ? this.bluetoothService.peers()[0]
       : undefined;
+    const remoteName = connectedPeer?.name || 'O';
 
-    return connectedPeer?.name || 'O';
-  }
-
-  onSizeChange(event: CustomEvent): void {
-    const nextSize = Number(event.detail.value);
-    if (this.availableSizes.includes(nextSize)) {
-      this.boardSize = nextSize;
-      this.resetBoard();
+    if (!this.bluetoothService.connected()) {
+      return this.currentPlayer === 'X' ? localName : 'O';
     }
+
+    return this.currentPlayer === this.localPlayer ? localName : remoteName;
   }
 
-  makeMove(index: number): void {
-    if (this.winner || this.isDraw || this.board[index] !== '') {
+  chooseSize(size: number): void {
+    if (!this.availableSizes.includes(size)) {
       return;
     }
 
-    this.board[index] = this.currentPlayer;
+    this.boardSize = size;
+    this.resetBoard();
+    this.sizeChosen = true;
 
-    const win = this.findWinningLine(index, this.currentPlayer);
+    if (this.bluetoothService.connected() && this.bluetoothService.currentMode === 'peripheral') {
+      void this.bluetoothService.send({ t: 'start' }).catch((err) => {
+        console.error('Failed to send start over Bluetooth:', err);
+      });
+    }
+  }
+
+  backToSizeSelection(): void {
+    this.sizeChosen = false;
+    this.resetBoard();
+  }
+
+  makeMove(index: number): void {
+    if (this.bluetoothService.connected() && this.currentPlayer !== this.localPlayer) {
+      return;
+    }
+
+    this.applyMove(index, true);
+  }
+
+  private applyMove(index: number, sendOverBluetooth: boolean): void {
+    if (
+      this.winner ||
+      this.isDraw ||
+      index < 0 ||
+      index >= this.board.length ||
+      this.board[index] !== ''
+    ) {
+      return;
+    }
+
+    const movePlayer = this.currentPlayer;
+    this.board[index] = movePlayer;
+    void this.vibrateMove();
+
+    if (sendOverBluetooth && this.bluetoothService.connected()) {
+      const x = index % this.boardSize;
+      const y = Math.floor(index / this.boardSize);
+      void this.bluetoothService.send({ t: 'move', x, y }).catch((err) => {
+        console.error('Failed to send move over Bluetooth:', err);
+      });
+    }
+
+    const win = this.findWinningLine(index, movePlayer);
     if (win) {
-      this.winner = this.currentPlayer;
+      this.winner = movePlayer;
       this.winningCells = win.cells;
       this.winLine = this.buildWinLine(win.cells);
-      this.recordGameResult('win', this.currentPlayer);
+      void this.vibrateEndGame(movePlayer === this.localPlayer ? 'win' : 'loss');
+      this.recordGameResult('win', movePlayer);
       return;
     }
 
     if (this.board.every((cell) => cell !== '')) {
       this.isDraw = true;
+      void this.vibrateEndGame('draw');
       this.recordGameResult('draw');
       return;
     }
 
-    this.currentPlayer = this.currentPlayer === 'X' ? 'O' : 'X';
+    this.currentPlayer = movePlayer === 'X' ? 'O' : 'X';
   }
 
   resetBoard(): void {
@@ -134,6 +192,28 @@ export class GamePage implements OnInit {
     this.winningCells = [];
     this.winLine = null;
     this.resultRecorded = false;
+  }
+
+  private async vibrateMove(): Promise<void> {
+    try {
+      await Haptics.impact({ style: ImpactStyle.Light });
+    } catch {
+      // V prohlížeči nebo na zařízení bez haptiky ignorujeme
+    }
+  }
+
+  private async vibrateEndGame(outcome: 'win' | 'loss' | 'draw'): Promise<void> {
+    try {
+      if (outcome === 'win') {
+        await Haptics.notification({ type: NotificationType.Success });
+      } else if (outcome === 'loss') {
+        await Haptics.notification({ type: NotificationType.Warning });
+      } else {
+        await Haptics.impact({ style: ImpactStyle.Medium });
+      }
+    } catch {
+      // V prohlížeči nebo na zařízení bez haptiky ignorujeme
+    }
   }
 
   private recordGameResult(type: 'win' | 'draw', winner?: Player): void {

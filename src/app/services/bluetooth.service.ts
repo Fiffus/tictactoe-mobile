@@ -9,7 +9,7 @@ export interface BluetoothPeer {
 }
 
 export type GameMessage =
-  | { t: 'move'; x: number, y: number }
+  | { t: 'move'; x: number; y: number }
   | { t: 'ready' }
   | { t: 'start' };
 
@@ -33,6 +33,10 @@ export class BluetoothService {
   private mode: BluetoothMode | null = null;
   private connectedUserId: string | null = null;
   private listeners: { remove: () => Promise<void> }[] = [];
+
+  get currentMode(): BluetoothMode | null {
+    return this.mode;
+  }
 
   private async initialize(mode: BluetoothMode): Promise<void> {
     if (Capacitor.getPlatform() !== 'android') {
@@ -69,7 +73,7 @@ export class BluetoothService {
 
     const enabled = await BluetoothLowEnergy.isEnabled();
 
-    if (enabled) {
+    if (enabled.enabled) {
       return;
     }
 
@@ -163,11 +167,11 @@ export class BluetoothService {
   async send(message: GameMessage): Promise<void> {
     const data = new TextEncoder().encode(JSON.stringify(message));
 
-    if (data.length > 20) {
+    if (data.length > 200) {
       throw new Error('Message is too large for the current BLE transport.');
     }
 
-    if (this.mode === 'central' && this.connectedUserId) {
+    if (this.mode === 'central' && this.connectedUserId && this.connectedState()) {
       await BluetoothLowEnergy.writeCharacteristic({
         deviceId: this.connectedUserId,
         service: this.serviceUuid,
@@ -342,4 +346,3 @@ export class BluetoothService {
     this.listeners = [];
   }
 }
-
