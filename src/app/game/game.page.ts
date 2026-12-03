@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   IonHeader,
@@ -10,7 +10,11 @@ import {
   IonLabel,
   IonButton,
 } from '@ionic/angular';
-import { GameStatsService } from '../services/game-stats.service';
+import { UserService } from '../services/user.service';
+import { MatchService } from '../services/match.service';
+import { BluetoothService } from '../services/bluetooth.service';
+import { type UserData } from '../models/user';
+import { type MatchResult } from '../models/match';
 
 type CellValue = 'X' | 'O' | '';
 type Player = 'X' | 'O';
@@ -43,8 +47,10 @@ interface WinResult {
     IonButton,
   ],
 })
-export class GamePage {
-  private readonly statsService = inject(GameStatsService);
+export class GamePage implements OnInit {
+  private readonly userService = inject(UserService);
+  private readonly matchService = inject(MatchService);
+  private readonly bluetoothService = inject(BluetoothService);
 
   readonly availableSizes = [3, 5, 7];
   boardSize = 3;
@@ -60,6 +66,11 @@ export class GamePage {
     this.resetBoard();
   }
 
+  async ngOnInit(): Promise<void> {
+    await this.userService.initialize();
+    await this.matchService.initialize();
+  }
+
   get winLength(): number {
     if (this.boardSize === 3) {
       return 3;
@@ -68,6 +79,18 @@ export class GamePage {
       return 4;
     }
     return 5;
+  }
+
+  get currentPlayerName(): string {
+    if (this.currentPlayer === 'X') {
+      return this.userService.user()?.name || 'X';
+    }
+
+    const connectedPeer = this.bluetoothService.connected()
+      ? this.bluetoothService.peers()[0]
+      : undefined;
+
+    return connectedPeer?.name || 'O';
   }
 
   onSizeChange(event: CustomEvent): void {
@@ -119,11 +142,36 @@ export class GamePage {
     }
     this.resultRecorded = true;
 
-    if (type === 'win' && winner) {
-      this.statsService.recordWin(winner);
-    } else {
-      this.statsService.recordDraw();
-    }
+    void this.saveMatchResult(type, winner);
+  }
+
+  private async saveMatchResult(type: 'win' | 'draw', winner?: Player): Promise<void> {
+    await this.userService.initialize();
+    await this.matchService.initialize();
+
+    const savedUser = this.userService.user();
+    const localUser: UserData = savedUser?.name
+      ? { id: savedUser.id, name: savedUser.name }
+      : { id: 'local-user', name: 'Player X' };
+
+    const connectedPeer = this.bluetoothService.connected()
+      ? this.bluetoothService.peers()[0]
+      : undefined;
+
+    const adversaryUser: UserData = connectedPeer
+      ? {
+          id: connectedPeer.deviceId,
+          name: connectedPeer.name || 'Bluetooth Player',
+        }
+      : {
+          id: 'local-opponent',
+          name: winner === 'O' ? 'Player O' : 'Opponent',
+        };
+
+    const result: MatchResult =
+      type === 'draw' ? 'draw' : winner === 'X' ? 'win' : 'loss';
+
+    await this.matchService.update(localUser, adversaryUser, result);
   }
 
   private findWinningLine(lastIndex: number, player: Player): WinResult | null {

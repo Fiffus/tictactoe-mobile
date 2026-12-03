@@ -1,5 +1,6 @@
-import { Component, inject, OnDestroy } from '@angular/core';
+import { Component, effect, inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Router } from '@angular/router';
 import {
   IonHeader,
   IonToolbar,
@@ -49,12 +50,14 @@ type HomeMode = 'idle' | 'hosting' | 'searching' | 'connecting' | 'connected';
     IonSpinner,
   ],
 })
-export class HomePage implements OnDestroy {
+export class HomePage implements OnInit, OnDestroy {
   readonly bluetooth = inject(BluetoothService);
   private readonly userService = inject(UserService);
+  private readonly router = inject(Router);
 
   mode: HomeMode = 'idle';
   errorMessage = '';
+  private goingToGame = false;
 
   constructor() {
     addIcons({
@@ -64,19 +67,34 @@ export class HomePage implements OnDestroy {
       closeOutline,
       gameControllerOutline,
     });
+
+    effect(() => {
+      if (this.mode === 'hosting' && this.bluetooth.connected() && !this.goingToGame) {
+        this.goingToGame = true;
+        this.mode = 'connected';
+        void this.router.navigateByUrl('/tabs/game');
+      }
+    });
+  }
+
+  async ngOnInit(): Promise<void> {
+    await this.userService.initialize();
   }
 
   async hostGame(): Promise<void> {
-    if (!this.bluetooth.active() || !this.userService.user()?.id) {
+    await this.userService.initialize();
+    if (!this.userService.user()?.id) {
       return;
     }
 
     this.errorMessage = '';
+    this.goingToGame = false;
 
     try {
       const name = this.userService.user()?.name ?? 'failed';
       if (name === 'failed') {
-        this.errorMessage = "Failed to load username.";
+        this.errorMessage = 'Failed to load username.';
+        return;
       }
 
       await this.bluetooth.startHosting(name);
@@ -87,7 +105,8 @@ export class HomePage implements OnDestroy {
   }
 
   async findGames(): Promise<void> {
-    if (!this.bluetooth.active() || !this.userService.user()?.id) {
+    await this.userService.initialize();
+    if (!this.userService.user()?.id) {
       return;
     }
 
@@ -102,7 +121,8 @@ export class HomePage implements OnDestroy {
   }
 
   async joinGame(peer: BluetoothPeer): Promise<void> {
-    if (!this.bluetooth.active() || !this.userService.user()?.id) {
+    await this.userService.initialize();
+    if (!this.userService.user()?.id) {
       return;
     }
 
@@ -112,6 +132,8 @@ export class HomePage implements OnDestroy {
     try {
       await this.bluetooth.connectToPeer(peer.deviceId);
       this.mode = 'connected';
+      this.goingToGame = true;
+      await this.router.navigateByUrl('/tabs/game');
     } catch (error) {
       this.errorMessage = this.getErrorMessage(error);
       this.mode = 'searching';
@@ -119,9 +141,7 @@ export class HomePage implements OnDestroy {
   }
 
   async stop(): Promise<void> {
-    if (!this.bluetooth.active() || !this.userService.user()?.id) {
-      return;
-    }
+    this.goingToGame = false;
 
     try {
       await this.bluetooth.disconnect();
@@ -154,13 +174,8 @@ export class HomePage implements OnDestroy {
   }
 
   ngOnDestroy(): void {
-    if (!this.bluetooth.active() || !this.userService.user()?.id) {
-      return;
-    }
-
-    if (this.mode !== 'idle') {
+    if (!this.goingToGame && this.mode !== 'idle' && !this.bluetooth.connected()) {
       void this.stop();
     }
   }
 }
-

@@ -1,68 +1,74 @@
 import { Injectable } from '@angular/core';
 
-export interface GameStats {
-  gamesPlayed: number;
-  xWins: number;
-  oWins: number;
-  draws: number;
+export type MatchOutcome = 'win' | 'loss' | 'draw';
+
+export interface MatchRecord {
+  id: string;
+  adversary: {
+    name: string;
+  };
+  result: MatchOutcome;
+  playedAt: number; 
 }
 
-const STORAGE_KEY = 'tictactoe_stats_v1';
-
-const DEFAULT_STATS: GameStats = {
-  gamesPlayed: 0,
-  xWins: 0,
-  oWins: 0,
-  draws: 0,
-};
+const STORAGE_KEY = 'tictactoe_match_history_v1';
 
 @Injectable({
   providedIn: 'root',
 })
 export class GameStatsService {
-  getStats(): GameStats {
+  getHistory(): MatchRecord[] {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
-        return { ...DEFAULT_STATS };
+        return [];
       }
-      return { ...DEFAULT_STATS, ...JSON.parse(raw) };
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
-      return { ...DEFAULT_STATS };
+      return [];
     }
   }
 
-  recordWin(winner: 'X' | 'O'): GameStats {
-    const stats = this.getStats();
-    stats.gamesPlayed += 1;
-    if (winner === 'X') {
-      stats.xWins += 1;
-    } else {
-      stats.oWins += 1;
+  recordMatch(result: MatchOutcome, adversaryName = 'Local / Bluetooth'): MatchRecord[] {
+    const history = this.getHistory();
+    const newEntry: MatchRecord = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      adversary: { name: adversaryName },
+      result,
+      playedAt: Date.now(),
+    };
+
+    const updated = [newEntry, ...history];
+    this.save(updated);
+    return updated;
+  }
+
+  getTotalGames(): number {
+    return this.getHistory().length;
+  }
+
+  getTotalWins(): number {
+    return this.getHistory().filter((m) => m.result === 'win').length;
+  }
+
+  getWinRate(): number {
+    const total = this.getTotalGames();
+    if (total === 0) {
+      return 0;
     }
-    this.save(stats);
-    return stats;
+    return Math.round((this.getTotalWins() / total) * 100);
   }
 
-  recordDraw(): GameStats {
-    const stats = this.getStats();
-    stats.gamesPlayed += 1;
-    stats.draws += 1;
-    this.save(stats);
-    return stats;
+  clearHistory(): void {
+    this.save([]);
   }
 
-  resetStats(): GameStats {
-    const fresh = { ...DEFAULT_STATS };
-    this.save(fresh);
-    return fresh;
-  }
-
-  private save(stats: GameStats): void {
+  private save(history: MatchRecord[]): void {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
     } catch {
-      // ignoruj chyby storage (např. privátní režim)
+      // ignoruj chyby storage
     }
   }
 }

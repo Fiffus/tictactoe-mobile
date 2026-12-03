@@ -16,11 +16,11 @@
 
     <p class="turn-info">
       @if (winner) {
-        Vyhrál hráč: <strong>{{ winner }}</strong>
+        Vyhrál hráč: <strong>{{ currentPlayerName }}</strong>
       } @else if (isDraw) {
         <strong>Remíza!</strong>
       } @else {
-        Na tahu: <strong>{{ currentPlayer }}</strong> (na {{ winLength }} v řadě)
+        Na tahu: <strong>{{ currentPlayerName }}</strong> (na {{ winLength }} v řadě)
       }
     </p>
 
