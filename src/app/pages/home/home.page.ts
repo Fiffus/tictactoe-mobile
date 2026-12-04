@@ -22,6 +22,7 @@ import {
   searchOutline,
   closeOutline,
   gameControllerOutline,
+  bluetooth,
 } from 'ionicons/icons';
 
 import { BluetoothService, BluetoothPeer } from '../../services/bluetooth.service';
@@ -66,6 +67,7 @@ export class HomePage implements OnInit, OnDestroy {
       searchOutline,
       closeOutline,
       gameControllerOutline,
+      bluetooth,
     });
 
     effect(() => {
@@ -82,6 +84,8 @@ export class HomePage implements OnInit, OnDestroy {
   }
 
   async hostGame(): Promise<void> {
+    if (this.bluetooth.busy()) return;
+
     await this.userService.initialize();
     if (!this.userService.user()?.id) {
       return;
@@ -89,38 +93,45 @@ export class HomePage implements OnInit, OnDestroy {
 
     this.errorMessage = '';
     this.goingToGame = false;
+    this.mode = 'hosting';
 
     try {
-      const name = this.userService.user()?.name ?? 'failed';
-      if (name === 'failed') {
+      const name = this.userService.user()?.name?.trim();
+      if (!name || name === 'failed') {
+        this.mode = 'idle';
         this.errorMessage = 'Failed to load username.';
         return;
       }
 
       await this.bluetooth.startHosting(name);
-      this.mode = 'hosting';
     } catch (error) {
+      this.mode = 'idle';
       this.errorMessage = this.getErrorMessage(error);
     }
   }
 
   async findGames(): Promise<void> {
+    if (this.bluetooth.busy()) return;
+
     await this.userService.initialize();
     if (!this.userService.user()?.id) {
       return;
     }
 
     this.errorMessage = '';
+    this.mode = 'searching';
 
     try {
       await this.bluetooth.startSearching();
-      this.mode = 'searching';
     } catch (error) {
+      this.mode = 'idle';
       this.errorMessage = this.getErrorMessage(error);
     }
   }
 
   async joinGame(peer: BluetoothPeer): Promise<void> {
+    if (this.bluetooth.busy()) return;
+
     await this.userService.initialize();
     if (!this.userService.user()?.id) {
       return;
@@ -135,24 +146,27 @@ export class HomePage implements OnInit, OnDestroy {
       this.goingToGame = true;
       await this.router.navigateByUrl('/tabs/game');
     } catch (error) {
-      this.errorMessage = this.getErrorMessage(error);
       this.mode = 'searching';
+      this.errorMessage = this.getErrorMessage(error);
     }
   }
 
   async stop(): Promise<void> {
     this.goingToGame = false;
+    this.errorMessage = '';
+    this.mode = 'idle';
 
     try {
       await this.bluetooth.disconnect();
     } catch (error) {
       this.errorMessage = this.getErrorMessage(error);
-    } finally {
-      this.mode = 'idle';
     }
   }
 
   get statusText(): string {
+    if (this.bluetooth.connected()) {
+      return 'Connected to opponent!';
+    }
     switch (this.mode) {
       case 'hosting':
         return 'Waiting for another player...';
