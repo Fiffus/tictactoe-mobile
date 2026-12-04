@@ -1,0 +1,140 @@
+.game-wrapper {
+  max-width: 460px;
+  height: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.size-picker {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+
+  ion-button {
+    flex: 1 1 0;
+    height: 100%;
+    margin: 0;
+    font-size: 1.4rem;
+    font-weight: 700;
+    --padding-top: 0;
+    --padding-bottom: 0;
+  }
+}
+
+.waiting-host {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.status-banner {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ion-color-medium);
+  background: var(--ion-card-background, #1e1e1e);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  &.my-turn {
+    border-color: var(--ion-color-primary);
+  }
+
+  &.opponent-turn {
+    opacity: 0.85;
+  }
+
+  &.won {
+    border-color: var(--ion-color-success);
+  }
+
+  &.lost {
+    border-color: var(--ion-color-danger);
+  }
+
+  &.draw {
+    border-color: var(--ion-color-warning);
+  }
+}
+
+.turn-info {
+  text-align: center;
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.rules-info {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ion-color-medium);
+}
+
+.board {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--board-size, 3), 1fr);
+  gap: 4px;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+}
+
+.cell {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1 / 1;
+  border: 1px solid var(--ion-color-medium);
+  border-radius: 6px;
+  background: var(--ion-card-background, #1e1e1e);
+  color: var(--ion-text-color, #ffffff);
+  font-weight: 700;
+  font-size: clamp(0.9rem, calc(16rem / var(--board-size, 3)), 2.2rem);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  transition: opacity 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+
+  &.x {
+    color: var(--ion-color-primary);
+  }
+
+  &.o {
+    color: var(--ion-color-warning);
+  }
+
+  &.winning {
+    border-color: var(--ion-color-success);
+    background: rgba(var(--ion-color-success-rgb, 45, 211, 111), 0.16);
+    opacity: 1;
+  }
+}
+
+.win-line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+
+  line {
+    stroke: var(--ion-color-success, #2dd36f);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+  }
+}
+
+.post-game-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

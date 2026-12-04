@@ -1,7 +1,11 @@
 import { Injectable, signal } from '@angular/core';
 import { Preferences } from '@capacitor/preferences';
 import { type UserData } from '../models/user';
-import { type MatchData, type MatchResult } from '../models/match';
+import {
+  type MatchBoardSnapshot,
+  type MatchData,
+  type MatchResult,
+} from '../models/match';
 
 @Injectable({
   providedIn: 'root',
@@ -9,17 +13,24 @@ import { type MatchData, type MatchResult } from '../models/match';
 export class MatchService {
   private readonly storageKey = 'match-history';
   private readonly historyState = signal<MatchData[]>([]);
+  private initialized = false;
 
   readonly history = this.historyState.asReadonly();
 
   async initialize(): Promise<void> {
+    if (this.initialized) {
+      return;
+    }
+
     await this.load();
+    this.initialized = true;
   }
 
   async update(
     local: UserData,
     adversary: UserData,
-    result: MatchResult
+    result: MatchResult,
+    snapshot?: MatchBoardSnapshot
   ): Promise<void> {
     const match: MatchData = {
       id: crypto.randomUUID(),
@@ -27,6 +38,7 @@ export class MatchService {
       adversary,
       result,
       playedAt: Date.now(),
+      ...(snapshot ? { snapshot } : {}),
     };
 
     this.historyState.update(history => [
