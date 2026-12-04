@@ -35,26 +35,103 @@
     }
 
     @for (match of history; track match.id) {
-    <ion-card class="history-card" [class.won]="match.result === 'win'" [class.lost]="match.result === 'loss'"
-      [class.draw]="match.result === 'draw'">
-
+    <ion-card
+      class="history-card clickable"
+      button="true"
+      [class.won]="match.result === 'win'"
+      [class.lost]="match.result === 'loss'"
+      [class.draw]="match.result === 'draw'"
+      (click)="openMatch(match)"
+    >
       <ion-card-content>
-
         <div class="history-header">
           <h2>Against: {{ match.adversary.name }}</h2>
 
-          <span class="result-badge" [class.won]="match.result === 'win'" [class.lost]="match.result === 'loss'"
-            [class.draw]="match.result === 'draw'">
+          <span
+            class="result-badge"
+            [class.won]="match.result === 'win'"
+            [class.lost]="match.result === 'loss'"
+            [class.draw]="match.result === 'draw'"
+          >
             {{ match.result | titlecase }}
           </span>
         </div>
 
-        <div class="match-date">
-          {{ match.playedAt | date:'medium' }}
+        <div class="match-footer">
+          <span class="match-date">{{ match.playedAt | date:'medium' }}</span>
+          @if (match.snapshot) {
+            <span class="board-tag">{{ match.snapshot.boardSize }}×{{ match.snapshot.boardSize }} • Zobrazit</span>
+          }
         </div>
-
       </ion-card-content>
     </ion-card>
     }
   </div>
+
+  <ion-modal [isOpen]="!!selectedMatch()" (didDismiss)="closeMatch()">
+    <ng-template>
+      <ion-header>
+        <ion-toolbar>
+          <ion-title>Detail hry</ion-title>
+          <ion-buttons slot="end">
+            <ion-button (click)="closeMatch()">Zavřít</ion-button>
+          </ion-buttons>
+        </ion-toolbar>
+      </ion-header>
+
+      <ion-content class="ion-padding">
+        @if (selectedMatch(); as match) {
+          <div class="detail-wrapper">
+            <div class="history-header">
+              <h2>Proti: {{ match.adversary.name }}</h2>
+              <span
+                class="result-badge"
+                [class.won]="match.result === 'win'"
+                [class.lost]="match.result === 'loss'"
+                [class.draw]="match.result === 'draw'"
+              >
+                {{ match.result | titlecase }}
+              </span>
+            </div>
+
+            <p class="detail-meta">{{ match.playedAt | date:'medium' }}</p>
+
+            @if (match.snapshot; as snap) {
+              <p class="detail-meta">
+                Mřížka {{ snap.boardSize }}×{{ snap.boardSize }} • Tvůj symbol: <strong>{{ snap.localPlayer }}</strong>
+              </p>
+
+              <div class="preview-board" [style.--board-size]="snap.boardSize">
+                @for (cell of snap.board; track $index) {
+                  <div
+                    class="preview-cell"
+                    [class.x]="cell === 'X'"
+                    [class.o]="cell === 'O'"
+                    [class.winning]="snap.winningCells.includes($index)"
+                  >
+                    {{ cell }}
+                  </div>
+                }
+
+                @if (snap.winLine; as line) {
+                  <svg class="preview-win-line" viewBox="0 0 100 100" preserveAspectRatio="none">
+                    <line
+                      [attr.x1]="line.x1"
+                      [attr.y1]="line.y1"
+                      [attr.x2]="line.x2"
+                      [attr.y2]="line.y2"
+                    />
+                  </svg>
+                }
+              </div>
+            } @else {
+              <div class="empty-state">
+                <p>Pro tento starší zápas nebyla uložena finální deska.</p>
+              </div>
+            }
+          </div>
+        }
+      </ion-content>
+    </ng-template>
+  </ion-modal>
 </ion-content>
