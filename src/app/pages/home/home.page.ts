@@ -21,6 +21,7 @@ import {
   searchOutline,
   closeOutline,
   gameControllerOutline,
+  bluetooth,
 } from 'ionicons/icons';
 
 import { BluetoothService, BluetoothPeer } from '../../services/bluetooth.service';
@@ -49,7 +50,7 @@ type HomeMode = 'idle' | 'hosting' | 'searching' | 'connecting' | 'connected';
     IonSpinner,
   ],
 })
-export class HomePage implements OnDestroy {
+export class HomePage {
   readonly bluetooth = inject(BluetoothService);
   private readonly userService = inject(UserService);
 
@@ -67,44 +68,39 @@ export class HomePage implements OnDestroy {
   }
 
   async hostGame(): Promise<void> {
-    if (!this.bluetooth.active() || !this.userService.user()?.id) {
-      return;
-    }
-
+    if (this.bluetooth.busy()) return;
     this.errorMessage = '';
+    this.mode = 'hosting';
 
     try {
-      const name = this.userService.user()?.name ?? 'failed';
-      if (name === 'failed') {
-        this.errorMessage = "Failed to load username.";
+      const name = this.userService.user()?.name;
+      if (!name) {
+        throw new Error('Your player profile has not loaded yet.');
       }
 
       await this.bluetooth.startHosting(name);
-      this.mode = 'hosting';
     } catch (error) {
+      this.mode = 'idle';
       this.errorMessage = this.getErrorMessage(error);
     }
   }
 
   async findGames(): Promise<void> {
-    if (!this.bluetooth.active() || !this.userService.user()?.id) {
-      return;
-    }
+    if (this.bluetooth.busy()) return;
 
     this.errorMessage = '';
+    this.mode = 'searching';
 
     try {
       await this.bluetooth.startSearching();
-      this.mode = 'searching';
     } catch (error) {
+      this.mode = 'idle';
       this.errorMessage = this.getErrorMessage(error);
     }
   }
 
   async joinGame(peer: BluetoothPeer): Promise<void> {
-    if (!this.bluetooth.active() || !this.userService.user()?.id) {
-      return;
-    }
+    if (this.bluetooth.busy()) return;
 
     this.errorMessage = '';
     this.mode = 'connecting';
@@ -113,26 +109,26 @@ export class HomePage implements OnDestroy {
       await this.bluetooth.connectToPeer(peer.deviceId);
       this.mode = 'connected';
     } catch (error) {
-      this.errorMessage = this.getErrorMessage(error);
       this.mode = 'searching';
+      this.errorMessage = this.getErrorMessage(error);
     }
   }
 
   async stop(): Promise<void> {
-    if (!this.bluetooth.active() || !this.userService.user()?.id) {
-      return;
-    }
+    this.errorMessage = '';
+    this.mode = 'idle';
 
     try {
       await this.bluetooth.disconnect();
     } catch (error) {
       this.errorMessage = this.getErrorMessage(error);
-    } finally {
-      this.mode = 'idle';
     }
   }
 
   get statusText(): string {
+    if (this.bluetooth.connected()) {
+      return 'Connected to opponent!';
+    }
     switch (this.mode) {
       case 'hosting':
         return 'Waiting for another player...';
@@ -151,16 +147,6 @@ export class HomePage implements OnDestroy {
     return error instanceof Error
       ? error.message
       : 'Something went wrong. Please try again.';
-  }
-
-  ngOnDestroy(): void {
-    if (!this.bluetooth.active() || !this.userService.user()?.id) {
-      return;
-    }
-
-    if (this.mode !== 'idle') {
-      void this.stop();
-    }
   }
 }
 
