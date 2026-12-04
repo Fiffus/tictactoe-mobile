@@ -67,18 +67,6 @@ export class BluetoothService {
     }
   }
 
-  async enable(): Promise<void> {
-    if (Capacitor.getPlatform() !== 'android') {
-      throw new Error('Bluetooth multiplayer is only supported on Android.');
-    }
-
-    const enabled = await BluetoothLowEnergy.isEnabled();
-
-    if (!enabled.enabled) {
-      await BluetoothLowEnergy.openBluetoothSettings();
-    }
-  }
-
   async startHosting(playerName: string): Promise<void> {
     if (this.operationInProgress) return;
     this.operationInProgress = true;
