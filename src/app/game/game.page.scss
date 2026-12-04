@@ -25,10 +25,56 @@
   }
 }
 
+.waiting-host {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.status-banner {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ion-color-medium);
+  background: var(--ion-card-background, #1e1e1e);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  &.my-turn {
+    border-color: var(--ion-color-primary);
+  }
+
+  &.opponent-turn {
+    opacity: 0.85;
+  }
+
+  &.won {
+    border-color: var(--ion-color-success);
+  }
+
+  &.lost {
+    border-color: var(--ion-color-danger);
+  }
+
+  &.draw {
+    border-color: var(--ion-color-warning);
+  }
+}
+
 .turn-info {
   text-align: center;
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
+}
+
+.rules-info {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ion-color-medium);
 }
 
 .board {
@@ -85,4 +131,10 @@
     stroke-width: 2.2;
     stroke-linecap: round;
   }
+}
+
+.post-game-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
