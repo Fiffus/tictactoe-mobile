@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
-import { BluetoothLowEnergy, IsEnabledResult } from '@capgo/capacitor-bluetooth-low-energy';
+import { BluetoothLowEnergy } from '@capgo/capacitor-bluetooth-low-energy';
 
 export interface BluetoothPeer {
   deviceId: string;
@@ -9,37 +9,46 @@ export interface BluetoothPeer {
 }
 
 export type GameMessage =
-  | { t: 'move'; x: number, y: number }
+  | { t: 'move'; x: number; y: number }
   | { t: 'ready' }
   | { t: 'start' };
 
-type BluetoothMode = 'central' | 'peripheral';
+export type BluetoothRole = 'central' | 'peripheral' | null;
 
-@Injectable({
-  providedIn: 'root',
-})
+type ListenerHandle = {
+  remove: () => Promise<void>;
+};
+
+@Injectable({ providedIn: 'root' })
 export class BluetoothService {
   private readonly serviceUuid = '71c7ac70-e5e8-41ce-a1b2-123456789abc';
   private readonly characteristicUuid = '71c7ac70-ec6a-8ac7-e8b2-123456789abc';
+  private readonly cccdUuid = '00002902-0000-1000-8000-00805f9b34fb';
 
   private readonly peersState = signal<BluetoothPeer[]>([]);
   private readonly connectedState = signal(false);
   private readonly messageState = signal<GameMessage | null>(null);
+  private readonly roleState = signal<BluetoothRole>(null);
+  private readonly busyState = signal(false);
 
   readonly peers = this.peersState.asReadonly();
   readonly connected = this.connectedState.asReadonly();
   readonly lastMessage = this.messageState.asReadonly();
+  readonly role = this.roleState.asReadonly();
+  readonly busy = this.busyState.asReadonly();
 
-  private mode: BluetoothMode | null = null;
-  private connectedUserId: string | null = null;
-  private listeners: { remove: () => Promise<void> }[] = [];
+  private connectedDeviceId: string | null = null;
+  private listeners: ListenerHandle[] = [];
+  private gattServiceAdded = false;
+  private initializedRole: BluetoothRole = null;
+  private operationInProgress = false;
 
-  private async initialize(mode: BluetoothMode): Promise<void> {
+  private async initialize(role: 'central' | 'peripheral'): Promise<void> {
     if (Capacitor.getPlatform() !== 'android') {
-      throw new Error('Buy Android bruv.');
+      throw new Error('Bluetooth multiplayer is only supported on Android.');
     }
-
-    await BluetoothLowEnergy.initialize({ mode });
+    await BluetoothLowEnergy.initialize({ mode: role });
+    this.initializedRole = role;
 
     const availability = await BluetoothLowEnergy.isAvailable();
     if (!availability.available) {
@@ -48,7 +57,7 @@ export class BluetoothService {
 
     const enabled = await BluetoothLowEnergy.isEnabled();
     if (!enabled.enabled) {
-      throw new Error('Please enable Bluetooth.');
+      throw new Error('Please turn on Bluetooth and try again.');
     }
 
     const permissions = await BluetoothLowEnergy.requestPermissions();
@@ -56,35 +65,41 @@ export class BluetoothService {
     if (permissions.bluetooth !== 'granted') {
       throw new Error('Bluetooth permissions were not granted.');
     }
-
-    this.mode = mode;
   }
 
   async enable(): Promise<void> {
-    const available = await BluetoothLowEnergy.isAvailable();
-
-    if (!available.available) {
-      throw new Error('Bluetooth is not available on this device.');
+    if (Capacitor.getPlatform() !== 'android') {
+      throw new Error('Bluetooth multiplayer is only supported on Android.');
     }
 
     const enabled = await BluetoothLowEnergy.isEnabled();
 
-    if (enabled) {
-      return;
+    if (!enabled.enabled) {
+      await BluetoothLowEnergy.openBluetoothSettings();
     }
-
-    await BluetoothLowEnergy.openBluetoothSettings();
   }
 
   async startHosting(playerName: string): Promise<void> {
-    await this.initialize('peripheral');
+    if (this.operationInProgress) return;
+    this.operationInProgress = true;
+    this.busyState.set(true);
 
-    await this.addListeners();
+    try {
+      await this.cleanupCurrentSession();
 
-    await BluetoothLowEnergy.addGattService({
-      service: this.serviceUuid,
-      characteristics: [
-        {
+      const name = playerName.trim();
+
+      if (!name) {
+        throw new Error('Set a player name before hosting a game.');
+      }
+
+      await this.initialize('peripheral');
+      this.roleState.set('peripheral');
+      await this.addPeripheralListeners();
+
+      await BluetoothLowEnergy.addGattService({
+        service: this.serviceUuid,
+        characteristics: [{
           uuid: this.characteristicUuid,
           properties: {
             read: true,
@@ -97,249 +112,308 @@ export class BluetoothService {
             extendedProperties: false,
           },
           value: [],
-          descriptors: [
-            {
-              uuid: '00002902-0000-1000-8000-00805f9b34fb',
-              value: [0, 0],
-            },
-          ],
-        },
-      ],
-    });
+          descriptors: [{
+            uuid: this.cccdUuid,
+            value: [0, 0],
+          }],
+        }],
+      });
 
-    await BluetoothLowEnergy.startAdvertising({
-      name: playerName,
-      services: [this.serviceUuid],
-      includeName: true,
-    });
-  }
+      this.gattServiceAdded = true;
 
-  async active(): Promise<boolean> {
-    const enabled: IsEnabledResult = await BluetoothLowEnergy.isEnabled();
-    return enabled.enabled;
+      await BluetoothLowEnergy.startAdvertising({
+        name: name.slice(0, 20),
+        services: [this.serviceUuid],
+        includeName: true,
+      });
+    } catch (error) {
+      await this.cleanupCurrentSession();
+      throw error;
+    } finally {
+      this.busyState.set(false);
+      this.operationInProgress = false;
+    }
   }
 
   async startSearching(): Promise<void> {
-    await this.initialize('central');
+    if (this.operationInProgress) return;
 
-    this.peersState.set([]);
+    this.operationInProgress = true;
+    this.busyState.set(true);
 
-    await this.addListeners();
+    try {
+      await this.cleanupCurrentSession();
+      await this.initialize('central');
 
-    await BluetoothLowEnergy.startScan({
-      services: [this.serviceUuid],
-      timeout: 0,
-      allowDuplicates: false,
-    });
+      this.roleState.set('central');
+      await this.addCentralListeners();
+
+      await BluetoothLowEnergy.startScan({
+        services: [this.serviceUuid],
+        timeout: 0,
+        allowDuplicates: false,
+      });
+    } catch (error) {
+      await this.cleanupCurrentSession();
+      throw error;
+    } finally {
+      this.busyState.set(false);
+      this.operationInProgress = false;
+    }
   }
 
   async connectToPeer(deviceId: string): Promise<void> {
-    if (this.mode !== 'central') {
-      throw new Error('Start searching before connecting.');
+    if (this.roleState() !== 'central') {
+      throw new Error('Start searching for games before connecting.');
     }
 
-    await BluetoothLowEnergy.stopScan();
+    if (this.operationInProgress) return;
 
-    await BluetoothLowEnergy.connect({ deviceId });
+    this.operationInProgress = true;
+    this.busyState.set(true);
 
-    this.connectedUserId = deviceId;
+    try {
+      await BluetoothLowEnergy.stopScan();
+      await BluetoothLowEnergy.connect({ deviceId });
 
-    await BluetoothLowEnergy.discoverServices({ deviceId });
+      this.connectedDeviceId = deviceId;
+      this.connectedState.set(true);
 
-    await BluetoothLowEnergy.requestMtu({
-      deviceId,
-      mtu: 247,
-    });
+      await BluetoothLowEnergy.discoverServices({ deviceId });
 
-    await BluetoothLowEnergy.startCharacteristicNotifications({
-      deviceId,
-      service: this.serviceUuid,
-      characteristic: this.characteristicUuid,
-    });
+      await BluetoothLowEnergy.startCharacteristicNotifications({
+        deviceId,
+        service: this.serviceUuid,
+        characteristic: this.characteristicUuid,
+      });
+    } catch (error) {
+      this.connectedDeviceId = null;
+      this.connectedState.set(false);
 
-    this.connectedState.set(true);
+      try {
+        await BluetoothLowEnergy.disconnect({ deviceId });
+      } catch (error) {
+        console.log("Error while disconnecting: ", error);
+      }
+
+      throw error;
+    } finally {
+      this.busyState.set(false);
+      this.operationInProgress = false;
+    }
   }
 
   async send(message: GameMessage): Promise<void> {
-    const data = new TextEncoder().encode(JSON.stringify(message));
-
-    if (data.length > 20) {
-      throw new Error('Message is too large for the current BLE transport.');
+    if (!this.connectedState()) {
+      throw new Error('There is no connected player.');
     }
 
-    if (this.mode === 'central' && this.connectedUserId) {
+    const value = this.encodeMessage(message);
+
+    if (this.roleState() === 'central') {
+      if (!this.connectedDeviceId) {
+        throw new Error('The host connection is no longer available.');
+      }
+
       await BluetoothLowEnergy.writeCharacteristic({
-        deviceId: this.connectedUserId,
+        deviceId: this.connectedDeviceId,
         service: this.serviceUuid,
         characteristic: this.characteristicUuid,
-        value: Array.from(data),
+        value,
         type: 'withResponse',
       });
 
       return;
     }
 
-    if (this.mode === 'peripheral' && this.connectedState()) {
+    if (this.roleState() === 'peripheral') {
       await BluetoothLowEnergy.notifyGattCharacteristicChanged({
         service: this.serviceUuid,
         characteristic: this.characteristicUuid,
-        value: Array.from(data),
+        value,
+        deviceId: this.connectedDeviceId ?? undefined,
       });
 
       return;
     }
 
-    throw new Error('No connected player.');
+    throw new Error('Bluetooth is not connected.');
   }
 
   async stopSearching(): Promise<void> {
-    if (this.mode === 'central') {
-      await BluetoothLowEnergy.stopScan();
-    }
+    if (this.roleState() !== 'central') return;
 
+    await BluetoothLowEnergy.stopScan();
     this.peersState.set([]);
   }
 
   async disconnect(): Promise<void> {
-    if (this.mode === 'central' && this.connectedUserId) {
-      await BluetoothLowEnergy.disconnect({
-        deviceId: this.connectedUserId,
-      });
-    }
-
-    if (this.mode === 'peripheral') {
-      await BluetoothLowEnergy.stopAdvertising();
-    }
-
-    this.connectedUserId = null;
-    this.connectedState.set(false);
-    this.mode = null;
-
-    await this.removeListeners();
+    await this.cleanupCurrentSession();
   }
 
-  private async addListeners(): Promise<void> {
+  private async addPeripheralListeners(): Promise<void> {
     await this.removeListeners();
 
-    if (this.mode === 'peripheral') {
-      this.listeners.push(
-        await BluetoothLowEnergy.addListener(
-          'centralConnected',
-          () => {
-            this.connectedState.set(true);
-          },
-        ),
-      );
+    this.listeners.push(
+      await BluetoothLowEnergy.addListener('centralConnected', event => {
+        this.connectedDeviceId = event.deviceId;
+        this.connectedState.set(true);
+      }),
+    );
 
-      this.listeners.push(
-        await BluetoothLowEnergy.addListener(
-          'centralDisconnected',
-          () => {
-            this.connectedState.set(false);
-          },
-        ),
-      );
+    this.listeners.push(
+      await BluetoothLowEnergy.addListener('centralDisconnected', event => {
+        if (event.deviceId === this.connectedDeviceId) {
+          this.connectedDeviceId = null;
+          this.connectedState.set(false);
+        }
+      }),
+    );
 
-      this.listeners.push(
-        await BluetoothLowEnergy.addListener(
-          'gattCharacteristicWriteRequest',
-          event => {
-            if (
-              event.service !== this.serviceUuid ||
-              event.characteristic !== this.characteristicUuid
-            ) {
-              return;
-            }
+    this.listeners.push(
+      await BluetoothLowEnergy.addListener('gattCharacteristicWriteRequest', event => {
+        if (
+          event.service.toLowerCase() !== this.serviceUuid ||
+          event.characteristic.toLowerCase() !== this.characteristicUuid ||
+          (this.connectedDeviceId && event.deviceId !== this.connectedDeviceId)
+        ) {
+          return;
+        }
 
-            this.handleMessage(event.value);
-          },
-        ),
-      );
-    }
+        this.handleMessage(event.value);
+      }),
+    );
+  }
 
-    if (this.mode === 'central') {
-      this.listeners.push(
-        await BluetoothLowEnergy.addListener(
-          'deviceScanned',
-          event => {
-            const device = event.device;
+  private async addCentralListeners(): Promise<void> {
+    await this.removeListeners();
 
-            if (!device.serviceUuids?.includes(this.serviceUuid)) {
-              return;
-            }
+    this.listeners.push(
+      await BluetoothLowEnergy.addListener('deviceScanned', event => {
+        const device = event.device;
+        if (!device.serviceUuids?.some(
+          uuid => uuid.toLowerCase() === this.serviceUuid,
+        )) {
+          return;
+        }
+        const peer: BluetoothPeer = {
+          deviceId: device.deviceId,
+          name: device.name?.trim() || 'Unknown player',
+          rssi: device.rssi,
+        };
+        this.peersState.update(peers => [
+          ...peers.filter(item => item.deviceId !== peer.deviceId),
+          peer,
+        ]);
+      }),
+    );
 
-            this.peersState.update(peers => {
-              const peer: BluetoothPeer = {
-                deviceId: device.deviceId,
-                name: device.name ?? 'Unknown player',
-                rssi: device.rssi,
-              };
+    this.listeners.push(
+      await BluetoothLowEnergy.addListener('characteristicChanged', event => {
+        if (
+          event.service.toLowerCase() !== this.serviceUuid ||
+          event.characteristic.toLowerCase() !== this.characteristicUuid
+        ) {
+          return;
+        }
+        this.handleMessage(event.value);
+      }),
+    );
 
-              return [
-                ...peers.filter(p => p.deviceId !== peer.deviceId),
-                peer,
-              ];
-            });
-          },
-        ),
-      );
+    this.listeners.push(
+      await BluetoothLowEnergy.addListener('deviceDisconnected', event => {
+        if (event.deviceId === this.connectedDeviceId) {
+          this.connectedDeviceId = null;
+          this.connectedState.set(false);
+        }
+      }),
+    );
+  }
 
-      this.listeners.push(
-        await BluetoothLowEnergy.addListener(
-          'characteristicChanged',
-          event => {
-            if (
-              event.service !== this.serviceUuid ||
-              event.characteristic !== this.characteristicUuid
-            ) {
-              return;
-            }
+  /**
+   * Způsob komunikace:
+   * [1, x, y] = move
+   * [2]      = ready
+   * [3]      = start
+   */
+  private encodeMessage(message: GameMessage): number[] {
+    switch (message.t) {
+      case 'move':
+        if (
+          !Number.isInteger(message.x) ||
+          !Number.isInteger(message.y) ||
+          message.x < 0 ||
+          message.x > 8 ||
+          message.y < 0 ||
+          message.y > 8
+        ) {
+          throw new Error('Invalid move coordinates.');
+        }
 
-            this.handleMessage(event.value);
-          },
-        ),
-      );
-
-      this.listeners.push(
-        await BluetoothLowEnergy.addListener(
-          'deviceDisconnected',
-          event => {
-            if (event.deviceId === this.connectedUserId) {
-              this.connectedUserId = null;
-              this.connectedState.set(false);
-            }
-          },
-        ),
-      );
+        return [1, message.x, message.y];
+      case 'ready':
+        return [2];
+      case 'start':
+        return [3];
     }
   }
 
   private handleMessage(bytes: number[]): void {
-    try {
-      const json = new TextDecoder().decode(new Uint8Array(bytes));
-      const message = JSON.parse(json) as GameMessage;
+    if (!Array.isArray(bytes) || bytes.length === 0) return;
 
-      if (
-        message.t === 'move' &&
-        Number.isInteger(message.x) &&
-        message.x >= 0 &&
-        message.x <= 8 &&
-        Number.isInteger(message.y) &&
-        message.y >= 0 &&
-        message.y <= 8
-      ) {
-        this.messageState.set(message);
-      } else if (message.t === 'ready' || message.t === 'start') {
-        this.messageState.set(message);
-      }
-    } catch (error) {
-      console.error('Invalid Bluetooth message.', error);
+    const [type, x, y] = bytes;
+
+    if (
+      type === 1 && bytes.length === 3 &&
+      Number.isInteger(x) && Number.isInteger(y) &&
+      x >= 0 && x <= 8 && y >= 0 && y <= 8
+    ) {
+      this.messageState.set({ t: 'move', x, y });
+    } else if (type === 2 && bytes.length === 1) {
+      this.messageState.set({ t: 'ready' });
+    } else if (type === 3 && bytes.length === 1) {
+      this.messageState.set({ t: 'start' });
     }
   }
 
   private async removeListeners(): Promise<void> {
-    await Promise.all(this.listeners.map(listener => listener.remove()));
-    this.listeners = [];
+    const handles = this.listeners.splice(0);
+
+    await Promise.all(
+      handles.map(handle => handle.remove().catch(console.warn)),
+    );
+  }
+
+  private async cleanupCurrentSession(): Promise<void> {
+    const role = this.initializedRole ?? this.roleState();
+    const deviceId = this.connectedDeviceId;
+
+    this.connectedState.set(false);
+    this.connectedDeviceId = null;
+    this.peersState.set([]);
+    this.messageState.set(null);
+
+    if (role === 'central') {
+      await BluetoothLowEnergy.stopScan().catch(console.warn);
+      if (deviceId) {
+        await BluetoothLowEnergy.disconnect({ deviceId }).catch(console.warn);
+      }
+    }
+
+    if (role === 'peripheral') {
+      await BluetoothLowEnergy.stopAdvertising().catch(console.warn);
+      if (this.gattServiceAdded) {
+        await BluetoothLowEnergy.removeGattService({
+          service: this.serviceUuid,
+        }).catch(console.warn);
+      }
+    }
+
+    await this.removeListeners();
+
+    this.gattServiceAdded = false;
+    this.initializedRole = null;
+    this.roleState.set(null);
   }
 }
 
