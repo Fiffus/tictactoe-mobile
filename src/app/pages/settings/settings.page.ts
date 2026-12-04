@@ -83,13 +83,5 @@ export class SettingsPage implements OnInit {
       this.saving = false;
     }
   }
-
-  async enableBluetooth(): Promise<void> {
-    try {
-      await this.bluetooth.enable();
-    } catch (error) {
-      console.error('Could not enable Bluetooth:', error);
-    }
-  }
 }
 
