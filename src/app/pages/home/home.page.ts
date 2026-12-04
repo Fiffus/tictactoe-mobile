@@ -71,10 +71,16 @@ export class HomePage implements OnInit, OnDestroy {
     });
 
     effect(() => {
-      if (this.mode === 'hosting' && this.bluetooth.connected() && !this.goingToGame) {
+      const connected = this.bluetooth.connected();
+      const role = this.bluetooth.role();
+
+      if (connected && role === 'peripheral' && this.mode === 'hosting' && !this.goingToGame) {
         this.goingToGame = true;
         this.mode = 'connected';
         void this.router.navigateByUrl('/tabs/game');
+      } else if (!connected && (this.mode === 'connected' || this.goingToGame)) {
+        this.goingToGame = false;
+        this.mode = 'idle';
       }
     });
   }
