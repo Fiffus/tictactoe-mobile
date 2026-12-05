@@ -146,7 +146,7 @@ export class BluetoothService {
       await BluetoothLowEnergy.startScan({
         services: [this.serviceUuid],
         timeout: 0,
-        allowDuplicates: false,
+        allowDuplicates: true,
       });
     } catch (error) {
       await this.cleanupCurrentSession();

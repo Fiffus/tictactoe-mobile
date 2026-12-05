@@ -20,7 +20,8 @@
           maxlength="25">
         </ion-input>
 
-        <ion-button expand="block" class="save-button" [disabled]="saving" (click)="saveName()">
+        <ion-button expand="block" class="save-button" [disabled]="saving || !userService.initialized()"
+          (click)="saveName()">
           {{ saving ? 'Saving...' : 'Set name' }}
         </ion-button>
       </ion-card-content>

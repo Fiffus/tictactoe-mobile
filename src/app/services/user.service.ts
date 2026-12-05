@@ -13,14 +13,25 @@ export class UserService {
 
   readonly user = this.userState.asReadonly();
   readonly initialized = this.initializedState.asReadonly();
+  private initializationPromise: Promise<void> | null = null;
 
   async initialize(): Promise<void> {
-    if (this.initialized()) {
-      return;
+    if (this.initialized()) return;
+
+    if (this.initializationPromise) {
+      return this.initializationPromise;
     }
 
-    await this.load();
-    this.initializedState.set(true);
+    this.initializationPromise = (async () => {
+      try {
+        await this.load();
+        this.initializedState.set(true);
+      } finally {
+        this.initializationPromise = null;
+      }
+    })();
+
+    return this.initializationPromise;
   }
 
   async new(username: string): Promise<void> {

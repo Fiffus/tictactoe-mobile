@@ -32,6 +32,8 @@ export class MatchService {
     result: MatchResult,
     snapshot?: MatchBoardSnapshot
   ): Promise<void> {
+    await this.initialize();
+
     const match: MatchData = {
       id: crypto.randomUUID(),
       local,
@@ -41,11 +43,14 @@ export class MatchService {
       ...(snapshot ? { snapshot } : {}),
     };
 
-    this.historyState.update(history => [
-      match,
-      ...history,
-    ]);
+    const updatedHistory = this.historyState().map(previous => ({
+      ...previous,
+      adversary: previous.adversary.id === adversary.id
+        ? adversary
+        : previous.adversary,
+    }));
 
+    this.historyState.set([match, ...updatedHistory]);
     await this.persist();
   }
 
