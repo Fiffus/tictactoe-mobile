@@ -4,6 +4,7 @@ import { BluetoothLowEnergy } from '@capgo/capacitor-bluetooth-low-energy';
 
 export interface BluetoothPeer {
   deviceId: string;
+  userId?: string;
   name: string;
   rssi?: number;
 }
@@ -13,7 +14,8 @@ export type GameMessage =
   | { t: 'ready' }
   | { t: 'start'; size?: number; starterIsSelf?: boolean }
   | { t: 'rematch' }
-  | { t: 'hello'; name: string };
+  | { t: 'hello'; name: string }
+  | { t: 'identify'; id: string };
 
 export type BluetoothRole = 'central' | 'peripheral' | null;
 
@@ -281,6 +283,12 @@ export class BluetoothService {
     this.listeners.push(
       await BluetoothLowEnergy.addListener('centralConnected', event => {
         this.connectedDeviceId = event.deviceId;
+
+        this.connectedPeerState.set({
+          deviceId: event.deviceId,
+          name: 'Connected player',
+        });
+
         this.connectedState.set(true);
       }),
     );
@@ -289,6 +297,7 @@ export class BluetoothService {
       await BluetoothLowEnergy.addListener('centralDisconnected', event => {
         if (event.deviceId === this.connectedDeviceId) {
           this.connectedDeviceId = null;
+          this.connectedPeerState.set(null);
           this.connectedState.set(false);
         }
       }),
@@ -315,38 +324,22 @@ export class BluetoothService {
     this.listeners.push(
       await BluetoothLowEnergy.addListener('deviceScanned', event => {
         const device = event.device;
-        if (!device?.deviceId) return;
-
-        // Pokud plugin vrátí serviceUuids, ověříme shodu; pokud je pole prázdné/chybí, zařízení neodfiltrujeme.
-        if (
-          Array.isArray(device.serviceUuids) &&
-          device.serviceUuids.length > 0 &&
-          !device.serviceUuids.some(uuid => uuid.toLowerCase() === this.serviceUuid)
-        ) {
-          return;
-        }
-
-        const trimmedName = device.name?.trim();
-        const peer: BluetoothPeer = {
-          deviceId: device.deviceId,
-          name: trimmedName || 'Unknown player',
-          rssi: device.rssi,
-        };
+        const scannedName = device.name?.trim();
 
         this.peersState.update(peers => {
-          const existing = peers.find(item => item.deviceId === peer.deviceId);
-          const resolvedPeer: BluetoothPeer = {
-            ...existing,
-            ...peer,
-            name:
-              trimmedName && trimmedName !== 'Unknown player'
-                ? trimmedName
-                : existing?.name || peer.name,
+          const existing = peers.find(
+            item => item.deviceId === device.deviceId
+          );
+
+          const peer: BluetoothPeer = {
+            deviceId: device.deviceId,
+            name: scannedName || existing?.name || 'Unknown player',
+            rssi: device.rssi,
           };
 
           return [
             ...peers.filter(item => item.deviceId !== peer.deviceId),
-            resolvedPeer,
+            peer,
           ];
         });
       }),
@@ -376,12 +369,13 @@ export class BluetoothService {
   }
 
   /**
-- Způsob komunikace:
-- [1, x, y]             = move
-- [2]                   = ready
-- [3] / [3, s] / [3, s, starterIsSender] = start (starterIsSender: 1 = odesílatel hraje X, 0 = O)
-- [4]                   = rematch
-- [5, ...utf8Name]      = hello (jméno připojujícího se hráče)
+   *  Způsob komunikace:
+   * [1, x, y]       = move
+   * [2]             = ready
+   * [3, ...]        = start
+   * [4]             = rematch
+   * [5, ...utf8]    = hello (name)
+   * [6, ...16 bytes]= identify (user ID)
    */
   private encodeMessage(message: GameMessage): number[] {
     switch (message.t) {
@@ -413,11 +407,17 @@ export class BluetoothService {
         return [3];
       case 'rematch':
         return [4];
-      case 'hello': {
-        const bytes = Array.from(
-          new TextEncoder().encode(message.name.trim().slice(0, 20)),
-        );
-        return [5, ...bytes];
+      case 'hello':
+        return [5, ...new TextEncoder().encode(message.name).slice(0, 19)];
+      case 'identify': {
+        const hex = message.id.replace(/-/g, '');
+
+        if (!/^[0-9a-fA-F]{32}$/.test(hex)) {
+          throw new Error('Invalid user ID.');
+        }
+
+        const bytes = hex.match(/.{2}/g)!;
+        return [6, ...bytes.map(byte => parseInt(byte, 16))];
       }
     }
   }
@@ -459,15 +459,33 @@ export class BluetoothService {
       }
     } else if (type === 4 && bytes.length === 1) {
       this.messageState.set({ t: 'rematch' });
-    } else if (type === 5 && bytes.length >= 2) {
-      const name = new TextDecoder().decode(new Uint8Array(bytes.slice(1))).trim();
+    } else if (type === 5 && bytes.length > 1) {
+      const name = new TextDecoder()
+        .decode(new Uint8Array(bytes.slice(1)))
+        .trim();
+
       if (name) {
-        this.connectedPeerState.set({
-          deviceId: this.connectedDeviceId ?? 'peer',
-          name,
-        });
-        this.messageState.set({ t: 'hello', name });
+        this.connectedPeerState.update(peer =>
+          peer ? { ...peer, name } : peer
+        );
       }
+    } else if (type === 6 && bytes.length === 17) {
+      const hex = bytes
+        .slice(1)
+        .map(byte => byte.toString(16).padStart(2, '0'))
+        .join('');
+
+      const userId = [
+        hex.slice(0, 8),
+        hex.slice(8, 12),
+        hex.slice(12, 16),
+        hex.slice(16, 20),
+        hex.slice(20, 32),
+      ].join('-');
+
+      this.connectedPeerState.update(peer =>
+        peer ? { ...peer, userId } : peer
+      );
     }
   }
 

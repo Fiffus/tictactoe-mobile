@@ -123,12 +123,13 @@ export class GamePage implements OnInit {
         this.lastProcessedMessage = null;
         this.cdr.detectChanges();
       } else if (!this.wasConnected && connected) {
-        const initialLocal: Player =
-          this.bluetoothService.currentRole === 'central' ? 'O' : 'X';
+        const initialLocal: Player = this.bluetoothService.currentRole === 'central' ? 'O' : 'X';
+
         this.resetFullSession(initialLocal);
         this.lastProcessedMessage = null;
         this.cdr.detectChanges();
-        this.notifyReadyIfJoiner();
+
+        void this.finishConnecting();
       }
       this.wasConnected = connected;
     });
@@ -242,6 +243,35 @@ export class GamePage implements OnInit {
 
   get isConnected(): boolean {
     return this.bluetoothService.connected();
+  }
+
+  private async finishConnecting(): Promise<void> {
+    await this.sendIdentity();
+    this.notifyReadyIfJoiner();
+  }
+
+  private async sendIdentity(): Promise<void> {
+    await this.userService.initialize();
+
+    const user = this.userService.user();
+
+    if (!user || !this.bluetoothService.connected()) {
+      return;
+    }
+
+    try {
+      await this.bluetoothService.send({
+        t: 'hello',
+        name: user.name,
+      });
+
+      await this.bluetoothService.send({
+        t: 'identify',
+        id: user.id,
+      });
+    } catch (error) {
+      console.error('Failed to send player identity:', error);
+    }
   }
 
   get canChooseSize(): boolean {
@@ -478,22 +508,22 @@ export class GamePage implements OnInit {
 
   private async vibrateEndGame(outcome: 'win' | 'loss' | 'draw'): Promise<void> {
     try {
-     if (outcome === 'win') {
-      await Haptics.notification({ type: NotificationType.Success });
-      await Haptics.vibrate({ duration: 140 });
-    } else if (outcome === 'loss') {
-      await Haptics.notification({ type: NotificationType.Warning });
-      await Haptics.vibrate({ duration: 120 });
-    } else {
-      await Haptics.impact({ style: ImpactStyle.Heavy });
-      await Haptics.vibrate({ duration: 80 });
-    }
-  } catch {
-    try {
-      await Haptics.vibrate({ duration: outcome === 'draw' ? 80 : 140 });
+      if (outcome === 'win') {
+        await Haptics.notification({ type: NotificationType.Success });
+        await Haptics.vibrate({ duration: 140 });
+      } else if (outcome === 'loss') {
+        await Haptics.notification({ type: NotificationType.Warning });
+        await Haptics.vibrate({ duration: 120 });
+      } else {
+        await Haptics.impact({ style: ImpactStyle.Heavy });
+        await Haptics.vibrate({ duration: 80 });
+      }
     } catch {
-      // Ignorujeme na zařízeních bez haptiky
-    }
+      try {
+        await Haptics.vibrate({ duration: outcome === 'draw' ? 80 : 140 });
+      } catch {
+        // Ignorujeme na zařízeních bez haptiky
+      }
     }
   }
 
@@ -519,32 +549,52 @@ export class GamePage implements OnInit {
     winner: Player | undefined,
     snapshot: MatchBoardSnapshot
   ): Promise<void> {
-    await this.userService.initialize();
-    await this.matchService.initialize();
+    try {
+      await this.userService.initialize();
+      await this.matchService.initialize();
 
-    const savedUser = this.userService.user();
-    const localUser: UserData = savedUser?.name
-      ? { id: savedUser.id, name: savedUser.name }
-      : { id: 'local-user', name: 'Player X' };
+      const savedUser = this.userService.user();
 
-    const connectedPeer = this.bluetoothService.connected()
-      ? this.bluetoothService.connectedPeer()
-      : null;
+      const localUser: UserData = savedUser?.name
+        ? { id: savedUser.id, name: savedUser.name }
+        : { id: 'local-user', name: 'Player X' };
 
-    const adversaryUser: UserData = this.bluetoothService.connected()
-      ? {
-          id: connectedPeer?.deviceId || 'bluetooth-opponent',
-          name: connectedPeer?.name || 'Bluetooth Player',
+      const connectedPeer = this.bluetoothService.connected()
+        ? this.bluetoothService.connectedPeer()
+        : null;
+
+      const adversaryUser: UserData = connectedPeer
+        ? {
+          id: connectedPeer.userId ?? connectedPeer.deviceId,
+          name: connectedPeer.name || 'Bluetooth Player',
         }
-      : {
+        : {
           id: 'local-opponent',
           name: winner === 'O' ? 'Player O' : 'Opponent',
         };
 
-    const result: MatchResult =
-      type === 'draw' ? 'draw' : winner === this.localPlayer ? 'win' : 'loss';
+      const result: MatchResult =
+        type === 'draw'
+          ? 'draw'
+          : winner === this.localPlayer
+            ? 'win'
+            : 'loss';
 
-    await this.matchService.update(localUser, adversaryUser, result, snapshot);
+      await this.matchService.update(
+        localUser,
+        adversaryUser,
+        result,
+        snapshot
+      );
+
+      console.log('Match successfully recorded:', {
+        localUser,
+        adversaryUser,
+        result,
+      });
+    } catch (error) {
+      console.error('Failed to record match:', error);
+    }
   }
 
   private findWinningLine(
