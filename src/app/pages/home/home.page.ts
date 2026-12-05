@@ -146,13 +146,15 @@ export class HomePage implements OnInit, OnDestroy {
     this.errorMessage = '';
     this.mode = 'connecting';
 
-   try {
+    try {
       await this.bluetooth.connectToPeer(peer.deviceId);
 
-      const myName = this.userService.user()?.name?.trim();
-      if (myName) {
-        await this.bluetooth.send({ t: 'hello', name: myName });
+      const user = this.userService.user();
+
+      if (!user) {
+        throw new Error('Player not initialized');
       }
+      await this.bluetooth.send({ t: 'hello', name: user.name });
 
       this.mode = 'connected';
       this.goingToGame = true;
