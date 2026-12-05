@@ -1,5 +1,5 @@
 
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import {
@@ -45,6 +45,7 @@ import { BluetoothService } from '../../services/bluetooth.service';
   ],
 })
 export class SettingsPage implements OnInit {
+  private readonly cdr = inject(ChangeDetectorRef);
   readonly userService = inject(UserService);
   readonly bluetooth = inject(BluetoothService);
 
@@ -68,7 +69,8 @@ export class SettingsPage implements OnInit {
   async saveName(): Promise<void> {
     const name = this.playerName.trim();
 
-    if (!name || this.saving) {
+    console.log("[SETTINGS] NAME: ", name);
+    if (!name || this.saving || name === this.userService.user()?.name) {
       return;
     }
 
@@ -76,12 +78,15 @@ export class SettingsPage implements OnInit {
 
     try {
       await this.userService.new(name);
+      console.log("[SETTINGS] CREATED NEW USER");
       this.playerName = this.userService.user()?.name ?? '';
+      console.log("[SETTINGS] PLAYER NAME HAS BEEN SET");
     } catch (error) {
       console.error('Could not save player name.', error);
-    } finally {
-      this.saving = false;
     }
+    this.saving = false;
+    this.cdr.detectChanges();
+    console.log("[SETTINGS] FINISHED SAVING");
   }
 }
 
