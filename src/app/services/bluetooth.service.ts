@@ -11,7 +11,8 @@ export interface BluetoothPeer {
 export type GameMessage =
   | { t: 'move'; x: number; y: number }
   | { t: 'ready' }
-  | { t: 'start' };
+  | { t: 'start'; size?: number; starterIsSelf?: boolean }
+  | { t: 'rematch' };
 
 export type BluetoothRole = 'central' | 'peripheral' | null;
 
@@ -26,12 +27,14 @@ export class BluetoothService {
   private readonly cccdUuid = '00002902-0000-1000-8000-00805f9b34fb';
 
   private readonly peersState = signal<BluetoothPeer[]>([]);
+  private readonly connectedPeerState = signal<BluetoothPeer | null>(null);
   private readonly connectedState = signal(false);
   private readonly messageState = signal<GameMessage | null>(null);
   private readonly roleState = signal<BluetoothRole>(null);
   private readonly busyState = signal(false);
 
   readonly peers = this.peersState.asReadonly();
+  readonly connectedPeer = this.connectedPeerState.asReadonly();
   readonly connected = this.connectedState.asReadonly();
   readonly lastMessage = this.messageState.asReadonly();
   readonly role = this.roleState.asReadonly();
@@ -42,6 +45,10 @@ export class BluetoothService {
   private gattServiceAdded = false;
   private initializedRole: BluetoothRole = null;
   private operationInProgress = false;
+
+  get currentRole(): BluetoothRole {
+    return this.roleState();
+  }
 
   private async initialize(role: 'central' | 'peripheral'): Promise<void> {
     if (Capacitor.getPlatform() !== 'android') {
@@ -161,11 +168,18 @@ export class BluetoothService {
     this.busyState.set(true);
 
     try {
-      await BluetoothLowEnergy.stopScan();
-      await BluetoothLowEnergy.connect({ deviceId });
+      const peer =
+        this.peersState().find(item => item.deviceId === deviceId) ?? {
+          deviceId,
+          name: 'Host',
+        };
 
-      this.connectedDeviceId = deviceId;
-      this.connectedState.set(true);
+      await BluetoothLowEnergy.stopScan();
+      await this.withTimeout(
+        BluetoothLowEnergy.connect({ deviceId }),
+        12000,
+        'Bluetooth connection timed out. Please try again.',
+      );
 
       await BluetoothLowEnergy.discoverServices({ deviceId });
 
@@ -174,14 +188,19 @@ export class BluetoothService {
         service: this.serviceUuid,
         characteristic: this.characteristicUuid,
       });
+
+      this.connectedDeviceId = deviceId;
+      this.connectedPeerState.set(peer);
+      this.connectedState.set(true);
     } catch (error) {
       this.connectedDeviceId = null;
+      this.connectedPeerState.set(null);
       this.connectedState.set(false);
 
       try {
         await BluetoothLowEnergy.disconnect({ deviceId });
-      } catch (error) {
-        console.log("Error while disconnecting: ", error);
+      } catch (disconnectError) {
+        console.log('Error while disconnecting: ', disconnectError);
       }
 
       throw error;
@@ -189,6 +208,22 @@ export class BluetoothService {
       this.busyState.set(false);
       this.operationInProgress = false;
     }
+  }
+
+  private withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(message)), ms);
+      promise.then(
+        value => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        err => {
+          clearTimeout(timer);
+          reject(err);
+        },
+      );
+    });
   }
 
   async send(message: GameMessage): Promise<void> {
@@ -312,6 +347,7 @@ export class BluetoothService {
       await BluetoothLowEnergy.addListener('deviceDisconnected', event => {
         if (event.deviceId === this.connectedDeviceId) {
           this.connectedDeviceId = null;
+          this.connectedPeerState.set(null);
           this.connectedState.set(false);
         }
       }),
@@ -320,9 +356,10 @@ export class BluetoothService {
 
   /**
    * Způsob komunikace:
-   * [1, x, y] = move
-   * [2]      = ready
-   * [3]      = start
+   * [1, x, y]             = move
+   * [2]                   = ready
+   * [3] / [3, s] / [3, s, starterIsSender] = start (starterIsSender: 1 = odesílatel hraje X, 0 = O)
+   * [4]                   = rematch
    */
   private encodeMessage(message: GameMessage): number[] {
     switch (message.t) {
@@ -342,7 +379,18 @@ export class BluetoothService {
       case 'ready':
         return [2];
       case 'start':
+        if (message.size !== undefined) {
+          if (!Number.isInteger(message.size) || message.size < 3 || message.size > 7) {
+            throw new Error('Invalid board size.');
+          }
+          if (message.starterIsSelf !== undefined) {
+            return [3, message.size, message.starterIsSelf ? 1 : 0];
+          }
+          return [3, message.size];
+        }
         return [3];
+      case 'rematch':
+        return [4];
     }
   }
 
@@ -359,8 +407,30 @@ export class BluetoothService {
       this.messageState.set({ t: 'move', x, y });
     } else if (type === 2 && bytes.length === 1) {
       this.messageState.set({ t: 'ready' });
-    } else if (type === 3 && bytes.length === 1) {
-      this.messageState.set({ t: 'start' });
+    } else if (
+      type === 3 &&
+      (bytes.length === 1 ||
+        (bytes.length === 2 && Number.isInteger(x) && x >= 3 && x <= 7) ||
+        (bytes.length === 3 &&
+          Number.isInteger(x) &&
+          x >= 3 &&
+          x <= 7 &&
+          (y === 0 || y === 1)))
+    ) {
+      if (bytes.length === 1) {
+        this.messageState.set({ t: 'start' });
+      } else if (bytes.length === 2) {
+        this.messageState.set({ t: 'start', size: x });
+      } else {
+        // Odesílatel poslal starterIsSender (1 = on je X, 0 = on je O); z pohledu příjemce je to tedy opak.
+        this.messageState.set({
+          t: 'start',
+          size: x,
+          starterIsSelf: y === 0,
+        });
+      }
+    } else if (type === 4 && bytes.length === 1) {
+      this.messageState.set({ t: 'rematch' });
     }
   }
 
@@ -378,6 +448,7 @@ export class BluetoothService {
 
     this.connectedState.set(false);
     this.connectedDeviceId = null;
+    this.connectedPeerState.set(null);
     this.peersState.set([]);
     this.messageState.set(null);
 
@@ -404,4 +475,3 @@ export class BluetoothService {
     this.roleState.set(null);
   }
 }
-
