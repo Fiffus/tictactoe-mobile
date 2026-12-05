@@ -146,13 +146,19 @@ export class HomePage implements OnInit, OnDestroy {
     this.errorMessage = '';
     this.mode = 'connecting';
 
-    try {
+   try {
       await this.bluetooth.connectToPeer(peer.deviceId);
+
+      const myName = this.userService.user()?.name?.trim();
+      if (myName) {
+        await this.bluetooth.send({ t: 'hello', name: myName });
+      }
+
       this.mode = 'connected';
       this.goingToGame = true;
       await this.router.navigateByUrl('/tabs/game');
     } catch (error) {
-      this.mode = 'searching';
+      this.mode = 'idle';
       this.errorMessage = this.getErrorMessage(error);
     }
   }
