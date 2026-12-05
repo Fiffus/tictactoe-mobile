@@ -8,7 +8,7 @@ export interface MatchRecord {
     name: string;
   };
   result: MatchOutcome;
-  playedAt: number; 
+  playedAt: number;
 }
 
 const STORAGE_KEY = 'tictactoe_match_history_v1';

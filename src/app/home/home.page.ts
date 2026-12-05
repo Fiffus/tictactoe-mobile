@@ -8,5 +8,5 @@ import { IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonCardContent,
   imports: [IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonCardContent, IonCard],
 })
 export class HomePage {
-  constructor() { }
+  constructor() {}
 }

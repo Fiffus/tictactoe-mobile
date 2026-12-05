@@ -1,5 +1,5 @@
-import { Component, effect, inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Component, effect, inject, type OnDestroy, type OnInit } from '@angular/core';
 import { Router } from '@angular/router';
 import {
   IonHeader,
@@ -25,7 +25,7 @@ import {
   bluetooth,
 } from 'ionicons/icons';
 
-import { BluetoothService, BluetoothPeer } from '../../services/bluetooth.service';
+import { BluetoothService, type BluetoothPeer } from '../../services/bluetooth.service';
 import { UserService } from '../../services/user.service';
 
 type HomeMode = 'idle' | 'hosting' | 'searching' | 'connecting' | 'connected';
@@ -196,9 +196,7 @@ export class HomePage implements OnInit, OnDestroy {
   }
 
   private getErrorMessage(error: unknown): string {
-    return error instanceof Error
-      ? error.message
-      : 'Something went wrong. Please try again.';
+    return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
   }
 
   ngOnDestroy(): void {

@@ -16,11 +16,7 @@
 
         @if (mode === 'idle') {
         <div class="actions">
-          <ion-button
-            class="play-button"
-            expand="block"
-            [disabled]="bluetooth.busy()"
-            (click)="hostGame()">
+          <ion-button class="play-button" expand="block" [disabled]="bluetooth.busy()" (click)="hostGame()">
             <ion-icon slot="start" name="radio-outline"></ion-icon>
             Host a game
           </ion-button>
@@ -30,40 +26,31 @@
             expand="block"
             fill="outline"
             [disabled]="bluetooth.busy()"
-            (click)="findGames()">
+            (click)="findGames()"
+          >
             <ion-icon slot="start" name="search-outline"></ion-icon>
             Find a game
           </ion-button>
         </div>
-        }
-
-        @if (mode !== 'idle') {
+        } @if (mode !== 'idle') {
         <div class="connection-status">
-          <span class="status-indicator" [class.connected]="bluetooth.connected()">
-          </span>
+          <span class="status-indicator" [class.connected]="bluetooth.connected()"> </span>
           <h2>{{ statusText }}</h2>
         </div>
-        }
-
-        @if (mode === 'searching') {
+        } @if (mode === 'searching') {
         <ion-spinner name="crescent"></ion-spinner>
-        }
-
-        @if (mode === 'searching') {
+        } @if (mode === 'searching') {
         <div class="peer-list">
           <h3>Nearby players</h3>
 
           @if (bluetooth.peers().length === 0) {
-          <p class="empty-message">
-            No games found yet. Keep searching...
-          </p>
+          <p class="empty-message">No games found yet. Keep searching...</p>
           }
 
           <ion-list lines="none">
             @for (peer of bluetooth.peers(); track peer.deviceId) {
             <ion-item>
-              <ion-icon slot="start" name="bluetooth-outline">
-              </ion-icon>
+              <ion-icon slot="start" name="bluetooth-outline"> </ion-icon>
 
               <ion-label>
                 <h2>{{ peer.name }}</h2>
@@ -77,19 +64,14 @@
             }
           </ion-list>
         </div>
-        }
-
-        @if (errorMessage) {
+        } @if (errorMessage) {
         <p class="error-message">{{ errorMessage }}</p>
-        }
-
-        @if (mode !== 'idle') {
+        } @if (mode !== 'idle') {
         <ion-button class="stop-button" expand="block" fill="outline" (click)="stop()">
           <ion-icon slot="start" name="close-outline"></ion-icon>
           {{ bluetooth.connected() ? 'Disconnect' : 'Cancel' }}
         </ion-button>
         }
-
       </ion-card-content>
     </ion-card>
   </div>

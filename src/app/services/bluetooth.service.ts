@@ -98,24 +98,28 @@ export class BluetoothService {
 
       await BluetoothLowEnergy.addGattService({
         service: this.serviceUuid,
-        characteristics: [{
-          uuid: this.characteristicUuid,
-          properties: {
-            read: true,
-            write: true,
-            writeWithoutResponse: false,
-            notify: true,
-            indicate: false,
-            broadcast: false,
-            authenticatedSignedWrites: false,
-            extendedProperties: false,
+        characteristics: [
+          {
+            uuid: this.characteristicUuid,
+            properties: {
+              read: true,
+              write: true,
+              writeWithoutResponse: false,
+              notify: true,
+              indicate: false,
+              broadcast: false,
+              authenticatedSignedWrites: false,
+              extendedProperties: false,
+            },
+            value: [],
+            descriptors: [
+              {
+                uuid: this.cccdUuid,
+                value: [0, 0],
+              },
+            ],
           },
-          value: [],
-          descriptors: [{
-            uuid: this.cccdUuid,
-            value: [0, 0],
-          }],
-        }],
+        ],
       });
 
       this.gattServiceAdded = true;
@@ -172,11 +176,10 @@ export class BluetoothService {
     this.busyState.set(true);
 
     try {
-      const peer =
-        this.peersState().find(item => item.deviceId === deviceId) ?? {
-          deviceId,
-          name: 'Host',
-        };
+      const peer = this.peersState().find((item) => item.deviceId === deviceId) ?? {
+        deviceId,
+        name: 'Host',
+      };
 
       await BluetoothLowEnergy.stopScan();
       await this.withTimeout(
@@ -218,11 +221,11 @@ export class BluetoothService {
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(message)), ms);
       promise.then(
-        value => {
+        (value) => {
           clearTimeout(timer);
           resolve(value);
         },
-        err => {
+        (err) => {
           clearTimeout(timer);
           reject(err);
         },
@@ -282,7 +285,7 @@ export class BluetoothService {
     await this.removeListeners();
 
     this.listeners.push(
-      await BluetoothLowEnergy.addListener('centralConnected', event => {
+      await BluetoothLowEnergy.addListener('centralConnected', (event) => {
         this.connectedDeviceId = event.deviceId;
 
         this.connectedPeerState.set({
@@ -295,7 +298,7 @@ export class BluetoothService {
     );
 
     this.listeners.push(
-      await BluetoothLowEnergy.addListener('centralDisconnected', event => {
+      await BluetoothLowEnergy.addListener('centralDisconnected', (event) => {
         if (event.deviceId === this.connectedDeviceId) {
           this.connectedDeviceId = null;
           this.connectedPeerState.set(null);
@@ -305,7 +308,7 @@ export class BluetoothService {
     );
 
     this.listeners.push(
-      await BluetoothLowEnergy.addListener('gattCharacteristicWriteRequest', event => {
+      await BluetoothLowEnergy.addListener('gattCharacteristicWriteRequest', (event) => {
         if (
           event.service.toLowerCase() !== this.serviceUuid ||
           event.characteristic.toLowerCase() !== this.characteristicUuid ||
@@ -323,14 +326,12 @@ export class BluetoothService {
     await this.removeListeners();
 
     this.listeners.push(
-      await BluetoothLowEnergy.addListener('deviceScanned', event => {
+      await BluetoothLowEnergy.addListener('deviceScanned', (event) => {
         const device = event.device;
         const scannedName = device.name?.trim();
 
-        this.peersState.update(peers => {
-          const existing = peers.find(
-            item => item.deviceId === device.deviceId
-          );
+        this.peersState.update((peers) => {
+          const existing = peers.find((item) => item.deviceId === device.deviceId);
 
           const peer: BluetoothPeer = {
             deviceId: device.deviceId,
@@ -338,16 +339,13 @@ export class BluetoothService {
             rssi: device.rssi,
           };
 
-          return [
-            ...peers.filter(item => item.deviceId !== peer.deviceId),
-            peer,
-          ];
+          return [...peers.filter((item) => item.deviceId !== peer.deviceId), peer];
         });
       }),
     );
 
     this.listeners.push(
-      await BluetoothLowEnergy.addListener('characteristicChanged', event => {
+      await BluetoothLowEnergy.addListener('characteristicChanged', (event) => {
         if (
           event.service.toLowerCase() !== this.serviceUuid ||
           event.characteristic.toLowerCase() !== this.characteristicUuid
@@ -359,7 +357,7 @@ export class BluetoothService {
     );
 
     this.listeners.push(
-      await BluetoothLowEnergy.addListener('deviceDisconnected', event => {
+      await BluetoothLowEnergy.addListener('deviceDisconnected', (event) => {
         if (event.deviceId === this.connectedDeviceId) {
           this.connectedDeviceId = null;
           this.connectedPeerState.set(null);
@@ -419,7 +417,7 @@ export class BluetoothService {
         }
 
         const bytes = hex.match(/.{2}/g)!;
-        return [6, ...bytes.map(byte => parseInt(byte, 16))];
+        return [6, ...bytes.map((byte) => parseInt(byte, 16))];
       }
       case 'leave':
         return [7];
@@ -432,9 +430,14 @@ export class BluetoothService {
     const [type, x, y] = bytes;
 
     if (
-      type === 1 && bytes.length === 3 &&
-      Number.isInteger(x) && Number.isInteger(y) &&
-      x >= 0 && x <= 8 && y >= 0 && y <= 8
+      type === 1 &&
+      bytes.length === 3 &&
+      Number.isInteger(x) &&
+      Number.isInteger(y) &&
+      x >= 0 &&
+      x <= 8 &&
+      y >= 0 &&
+      y <= 8
     ) {
       this.messageState.set({ t: 'move', x, y });
     } else if (type === 2 && bytes.length === 1) {
@@ -443,11 +446,7 @@ export class BluetoothService {
       type === 3 &&
       (bytes.length === 1 ||
         (bytes.length === 2 && Number.isInteger(x) && x >= 3 && x <= 7) ||
-        (bytes.length === 3 &&
-          Number.isInteger(x) &&
-          x >= 3 &&
-          x <= 7 &&
-          (y === 0 || y === 1)))
+        (bytes.length === 3 && Number.isInteger(x) && x >= 3 && x <= 7 && (y === 0 || y === 1)))
     ) {
       if (bytes.length === 1) {
         this.messageState.set({ t: 'start' });
@@ -464,32 +463,22 @@ export class BluetoothService {
     } else if (type === 4 && bytes.length === 1) {
       this.messageState.set({ t: 'rematch' });
     } else if (type === 5 && bytes.length > 1) {
-      const name = new TextDecoder()
-        .decode(new Uint8Array(bytes.slice(1)))
-        .trim();
+      const name = new TextDecoder().decode(new Uint8Array(bytes.slice(1))).trim();
 
       if (name) {
-        this.connectedPeerState.update(peer =>
-          peer ? { ...peer, name } : peer
-        );
+        this.connectedPeerState.update((peer) => (peer ? { ...peer, name } : peer));
       }
     } else if (type === 6 && bytes.length === 17) {
       const hex = bytes
         .slice(1)
-        .map(byte => byte.toString(16).padStart(2, '0'))
+        .map((byte) => byte.toString(16).padStart(2, '0'))
         .join('');
 
-      const userId = [
-        hex.slice(0, 8),
-        hex.slice(8, 12),
-        hex.slice(12, 16),
-        hex.slice(16, 20),
-        hex.slice(20, 32),
-      ].join('-');
-
-      this.connectedPeerState.update(peer =>
-        peer ? { ...peer, userId } : peer
+      const userId = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join(
+        '-',
       );
+
+      this.connectedPeerState.update((peer) => (peer ? { ...peer, userId } : peer));
     } else if (type === 7 && bytes.length === 1) {
       this.messageState.set({ t: 'leave' });
     }
@@ -498,9 +487,7 @@ export class BluetoothService {
   private async removeListeners(): Promise<void> {
     const handles = this.listeners.splice(0);
 
-    await Promise.all(
-      handles.map(handle => handle.remove().catch(console.warn)),
-    );
+    await Promise.all(handles.map((handle) => handle.remove().catch(console.warn)));
   }
 
   private async cleanupCurrentSession(): Promise<void> {

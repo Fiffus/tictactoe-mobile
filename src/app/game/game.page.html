@@ -1,117 +1,83 @@
 <ion-header [translucent]="true">
   <ion-toolbar>
     <ion-title>
-      @if (sizeChosen) {
-        Tic-Tac-Toe ({{ boardSize }}×{{ boardSize }})
-      } @else if (waitingForRematchConfirmation) {
-        Tic-Tac-Toe – potvrzení odvety
-      } @else if (canChooseSize) {
-        Tic-Tac-Toe – výběr velikosti
-      } @else {
-        Tic-Tac-Toe – čekání na hostitele
-      }
+      @if (sizeChosen) { Tic-Tac-Toe ({{ boardSize }}×{{ boardSize }}) } @else if (waitingForRematchConfirmation) {
+      Tic-Tac-Toe – potvrzení odvety } @else if (canChooseSize) { Tic-Tac-Toe – výběr velikosti } @else { Tic-Tac-Toe –
+      čekání na hostitele }
     </ion-title>
   </ion-toolbar>
 </ion-header>
 
 <ion-content [fullscreen]="true" class="ion-padding">
   <div class="game-wrapper">
-    @if (!sizeChosen) {
-      @if (waitingForRematchConfirmation) {
-        <div class="waiting-host">
-          <ion-spinner name="crescent"></ion-spinner>
-          <p class="turn-info">Čekání na potvrzení odvety od druhého hráče...</p>
-          <ion-button fill="outline" size="small" (click)="leaveToHome()">
-            Zpět domů
-          </ion-button>
-        </div>
-      } @else if (canChooseSize) {
-        <p class="turn-info">Vyber velikost mřížky před spuštěním:</p>
+    @if (!sizeChosen) { @if (waitingForRematchConfirmation) {
+    <div class="waiting-host">
+      <ion-spinner name="crescent"></ion-spinner>
+      <p class="turn-info">Čekání na potvrzení odvety od druhého hráče...</p>
+      <ion-button fill="outline" size="small" (click)="leaveToHome()"> Zpět domů </ion-button>
+    </div>
+    } @else if (canChooseSize) {
+    <p class="turn-info">Vyber velikost mřížky před spuštěním:</p>
 
-        <div class="size-picker">
-          @for (size of availableSizes; track size) {
-            <ion-button expand="block" (click)="chooseSize(size)">
-              {{ size }}×{{ size }}
-            </ion-button>
-          }
-        </div>
-      } @else {
-        <div class="waiting-host">
-          <ion-spinner name="crescent"></ion-spinner>
-          <p class="turn-info">Čekání na soupeře, až vybere velikost mřížky...</p>
-          <ion-button fill="outline" size="small" (click)="leaveToHome()">
-            Zpět domů
-          </ion-button>
-        </div>
+    <div class="size-picker">
+      @for (size of availableSizes; track size) {
+      <ion-button expand="block" (click)="chooseSize(size)"> {{ size }}×{{ size }} </ion-button>
       }
+    </div>
     } @else {
-      <div
-        class="status-banner"
-        [class.my-turn]="!winner && !isDraw && isMyTurn"
-        [class.opponent-turn]="!winner && !isDraw && !isMyTurn"
-        [class.won]="winner && (!isConnected || winner === localPlayer)"
-        [class.lost]="winner && isConnected && winner !== localPlayer"
-        [class.draw]="isDraw"
+    <div class="waiting-host">
+      <ion-spinner name="crescent"></ion-spinner>
+      <p class="turn-info">Čekání na soupeře, až vybere velikost mřížky...</p>
+      <ion-button fill="outline" size="small" (click)="leaveToHome()"> Zpět domů </ion-button>
+    </div>
+    } } @else {
+    <div
+      class="status-banner"
+      [class.my-turn]="!winner && !isDraw && isMyTurn"
+      [class.opponent-turn]="!winner && !isDraw && !isMyTurn"
+      [class.won]="winner && (!isConnected || winner === localPlayer)"
+      [class.lost]="winner && isConnected && winner !== localPlayer"
+      [class.draw]="isDraw"
+    >
+      <p class="turn-info">
+        @if (winner) { @if (!isConnected) { Vyhrál hráč <strong>{{ winner }}</strong>
+        } @else if (winner === localPlayer) {
+        <strong>Vyhrál jsi!</strong> ({{ localPlayer }}) } @else { <strong>Prohrál jsi</strong> – vyhrál soupeř{{
+        opponentName ? ' (' + opponentName + ')' : '' }} } } @else if (isDraw) {
+        <strong>Remíza!</strong>
+        } @else if (!isConnected) { Na tahu: <strong>{{ currentPlayer }}</strong>
+        } @else if (isMyTurn) {
+        <strong>Jsi na tahu ({{ localPlayer }})</strong> – {{ localPlayerName }} } @else { Na tahu je
+        <strong>soupeř ({{ opponentSymbol }})</strong>{{ opponentName ? ' – ' + opponentName : '' }} }
+      </p>
+      <p class="rules-info">Mřížka {{ boardSize }}×{{ boardSize }} • na {{ winLength }} v řadě</p>
+    </div>
+
+    <div class="board" [style.--board-size]="boardSize">
+      @for (cell of board; track $index) {
+      <button
+        type="button"
+        class="cell"
+        [class.x]="cell === 'X'"
+        [class.o]="cell === 'O'"
+        [class.winning]="winningCells.includes($index)"
+        [disabled]="!!winner || isDraw || cell !== '' || !isMyTurn"
+        (click)="makeMove($index)"
       >
-        <p class="turn-info">
-          @if (winner) {
-            @if (!isConnected) {
-              Vyhrál hráč <strong>{{ winner }}</strong>
-            } @else if (winner === localPlayer) {
-              <strong>Vyhrál jsi!</strong> ({{ localPlayer }})
-            } @else {
-              <strong>Prohrál jsi</strong> – vyhrál soupeř{{ opponentName ? ' (' + opponentName + ')' : '' }}
-            }
-          } @else if (isDraw) {
-            <strong>Remíza!</strong>
-          } @else if (!isConnected) {
-            Na tahu: <strong>{{ currentPlayer }}</strong>
-          } @else if (isMyTurn) {
-            <strong>Jsi na tahu ({{ localPlayer }})</strong> – {{ localPlayerName }}
-          } @else {
-            Na tahu je <strong>soupeř ({{ opponentSymbol }})</strong>{{ opponentName ? ' – ' + opponentName : '' }}
-          }
-        </p>
-        <p class="rules-info">Mřížka {{ boardSize }}×{{ boardSize }} • na {{ winLength }} v řadě</p>
-      </div>
-
-      <div class="board" [style.--board-size]="boardSize">
-        @for (cell of board; track $index) {
-          <button
-            type="button"
-            class="cell"
-            [class.x]="cell === 'X'"
-            [class.o]="cell === 'O'"
-            [class.winning]="winningCells.includes($index)"
-            [disabled]="!!winner || isDraw || cell !== '' || !isMyTurn"
-            (click)="makeMove($index)"
-          >
-            {{ cell }}
-          </button>
-        }
-
-        @if (winLine) {
-          <svg class="win-line" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <line
-              [attr.x1]="winLine.x1"
-              [attr.y1]="winLine.y1"
-              [attr.x2]="winLine.x2"
-              [attr.y2]="winLine.y2"
-            />
-          </svg>
-        }
-      </div>
-
-      @if (winner || isDraw) {
-        <div class="post-game-actions">
-          <ion-button expand="block" (click)="playAgain()">
-            Hrát znovu
-          </ion-button>
-          <ion-button expand="block" fill="outline" (click)="leaveToHome()">
-            Zpět domů
-          </ion-button>
-        </div>
+        {{ cell }}
+      </button>
+      } @if (winLine) {
+      <svg class="win-line" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <line [attr.x1]="winLine.x1" [attr.y1]="winLine.y1" [attr.x2]="winLine.x2" [attr.y2]="winLine.y2" />
+      </svg>
       }
-    }
+    </div>
+
+    @if (winner || isDraw) {
+    <div class="post-game-actions">
+      <ion-button expand="block" (click)="playAgain()"> Hrát znovu </ion-button>
+      <ion-button expand="block" fill="outline" (click)="leaveToHome()"> Zpět domů </ion-button>
+    </div>
+    } }
   </div>
 </ion-content>
