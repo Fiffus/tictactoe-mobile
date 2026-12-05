@@ -15,7 +15,8 @@ export type GameMessage =
   | { t: 'start'; size?: number; starterIsSelf?: boolean }
   | { t: 'rematch' }
   | { t: 'hello'; name: string }
-  | { t: 'identify'; id: string };
+  | { t: 'identify'; id: string }
+  | { t: 'leave' };
 
 export type BluetoothRole = 'central' | 'peripheral' | null;
 
@@ -369,13 +370,14 @@ export class BluetoothService {
   }
 
   /**
-   *  Způsob komunikace:
-   * [1, x, y]       = move
-   * [2]             = ready
-   * [3, ...]        = start
-   * [4]             = rematch
-   * [5, ...utf8]    = hello (name)
-   * [6, ...16 bytes]= identify (user ID)
+   * Způsob komunikace:
+   * [1, x, y]        = move
+   * [2]              = ready
+   * [3, ...]         = start
+   * [4]              = rematch
+   * [5, ...utf8]     = hello (name)
+   * [6, ...16 bytes] = identify (user ID)
+   * [7]              = leave (odchod / nechci hrát dál)
    */
   private encodeMessage(message: GameMessage): number[] {
     switch (message.t) {
@@ -419,6 +421,8 @@ export class BluetoothService {
         const bytes = hex.match(/.{2}/g)!;
         return [6, ...bytes.map(byte => parseInt(byte, 16))];
       }
+      case 'leave':
+        return [7];
     }
   }
 
@@ -486,6 +490,8 @@ export class BluetoothService {
       this.connectedPeerState.update(peer =>
         peer ? { ...peer, userId } : peer
       );
+    } else if (type === 7 && bytes.length === 1) {
+      this.messageState.set({ t: 'leave' });
     }
   }
 

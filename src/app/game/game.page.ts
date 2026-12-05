@@ -69,6 +69,7 @@ export class GamePage implements OnInit {
   private readonly peerRematchConfirmedState = signal(false);
   private readonly rematchSizeChooserState = signal<RematchSizeChooser>(null);
   private isRematchCycle = false;
+  private isLeaving = false;
 
   private resultRecorded = false;
   private lastProcessedMessage: GameMessage | null = null;
@@ -122,8 +123,11 @@ export class GamePage implements OnInit {
         this.resetFullSession('X');
         this.lastProcessedMessage = null;
         this.cdr.detectChanges();
+        void this.router.navigateByUrl('/tabs/home');
       } else if (!this.wasConnected && connected) {
-        const initialLocal: Player = this.bluetoothService.currentRole === 'central' ? 'O' : 'X';
+        this.isLeaving = false;
+        const initialLocal: Player =
+          this.bluetoothService.currentRole === 'central' ? 'O' : 'X';
 
         this.resetFullSession(initialLocal);
         this.lastProcessedMessage = null;
@@ -140,6 +144,11 @@ export class GamePage implements OnInit {
         return;
       }
       this.lastProcessedMessage = msg;
+
+      if (msg.t === 'leave') {
+        void this.leaveToHome();
+        return;
+      }
 
       if (msg.t === 'ready') {
         if (
@@ -190,6 +199,12 @@ export class GamePage implements OnInit {
 
       if (msg.t === 'rematch') {
         if (this.bluetoothService.connected()) {
+          // Pokud už hra běží na zvolené mřížce a nejde o aktivní odvetný cyklus, opožděný rematch ignorujeme.
+          if (this.sizeChosenState() && !this.isRematchCycle) {
+            return;
+          }
+
+          const alreadyConfirmedByPeer = this.peerRematchConfirmedState();
           this.isRematchCycle = true;
           this.peerRematchConfirmedState.set(true);
 
@@ -200,7 +215,11 @@ export class GamePage implements OnInit {
           }
 
           // Pokud lokální strana už potvrdila jako první, vybírá plochu soupeř (ten, kdo poslal rematch později).
-          if (this.localRematchConfirmedState() && this.rematchSizeChooserState() === null) {
+          if (
+            !alreadyConfirmedByPeer &&
+            this.localRematchConfirmedState() &&
+            this.rematchSizeChooserState() === null
+          ) {
             this.rematchSizeChooserState.set('peer');
           }
 
@@ -212,6 +231,7 @@ export class GamePage implements OnInit {
       if (msg.t === 'move') {
         const size = this.boardSizeState();
         if (
+          !this.bluetoothService.connected() ||
           !this.sizeChosenState() ||
           this.winnerState() !== null ||
           this.isDrawState() ||
@@ -219,8 +239,7 @@ export class GamePage implements OnInit {
           msg.x >= size ||
           msg.y < 0 ||
           msg.y >= size ||
-          (this.bluetoothService.connected() &&
-            this.currentPlayerState() === this.localPlayer)
+          this.currentPlayerState() === this.localPlayer
         ) {
           return;
         }
@@ -234,10 +253,16 @@ export class GamePage implements OnInit {
   async ngOnInit(): Promise<void> {
     await this.userService.initialize();
     await this.matchService.initialize();
+    if (this.bluetoothService.connected()) {
+      void this.sendIdentity();
+    }
     this.notifyReadyIfJoiner();
   }
 
   ionViewWillEnter(): void {
+    if (this.bluetoothService.connected()) {
+      void this.sendIdentity();
+    }
     this.notifyReadyIfJoiner();
   }
 
@@ -260,23 +285,27 @@ export class GamePage implements OnInit {
     }
 
     try {
-      await this.bluetoothService.send({
-        t: 'hello',
-        name: user.name,
-      });
+      if (user.name?.trim()) {
+        await this.bluetoothService.send({
+          t: 'hello',
+          name: user.name.trim(),
+        });
+      }
 
-      await this.bluetoothService.send({
-        t: 'identify',
-        id: user.id,
-      });
+      if (user.id) {
+        await this.bluetoothService.send({
+          t: 'identify',
+          id: user.id,
+        });
+      }
     } catch (error) {
       console.error('Failed to send player identity:', error);
     }
   }
 
   get canChooseSize(): boolean {
-    if (!this.bluetoothService.connected()) {
-      return true;
+    if (!this.bluetoothService.connected() || !this.bluetoothService.connectedPeer()) {
+      return false;
     }
 
     if (this.isRematchCycle) {
@@ -304,9 +333,6 @@ export class GamePage implements OnInit {
   }
 
   get localPlayer(): Player {
-    if (!this.bluetoothService.connected()) {
-      return 'X';
-    }
     return this.localPlayerState();
   }
 
@@ -316,7 +342,7 @@ export class GamePage implements OnInit {
 
   get isMyTurn(): boolean {
     return (
-      !this.bluetoothService.connected() ||
+      this.bluetoothService.connected() &&
       this.currentPlayerState() === this.localPlayer
     );
   }
@@ -344,11 +370,20 @@ export class GamePage implements OnInit {
   }
 
   chooseSize(size: number): void {
-    if (!this.canChooseSize || !this.availableSizes.includes(size)) {
+    if (
+      !this.bluetoothService.connected() ||
+      !this.bluetoothService.connectedPeer() ||
+      !this.canChooseSize ||
+      !this.availableSizes.includes(size)
+    ) {
       return;
     }
 
-    const choosesOwnStarter = this.bluetoothService.connected() && this.isRematchCycle;
+    if (this.sizeChosenState() && !this.isRematchCycle) {
+      return;
+    }
+
+    const choosesOwnStarter = this.isRematchCycle;
     if (choosesOwnStarter) {
       this.localPlayerState.set('X');
     }
@@ -361,24 +396,24 @@ export class GamePage implements OnInit {
     this.boardSizeState.set(size);
     this.resetBoard();
     this.sizeChosenState.set(true);
+    this.cdr.detectChanges();
 
-    if (this.bluetoothService.connected()) {
-      void this.bluetoothService
-        .send({
-          t: 'start',
-          size,
-          starterIsSelf: this.localPlayerState() === 'X',
-        })
-        .catch((err) => {
-          console.error('Failed to send start over Bluetooth:', err);
-        });
-    }
+    void this.bluetoothService
+      .send({
+        t: 'start',
+        size,
+        starterIsSelf: this.localPlayerState() === 'X',
+      })
+      .catch((err) => {
+        console.error('Failed to send start over Bluetooth:', err);
+      });
   }
 
   makeMove(index: number): void {
     if (
+      !this.bluetoothService.connected() ||
       !this.sizeChosenState() ||
-      (this.bluetoothService.connected() && this.currentPlayerState() !== this.localPlayer)
+      this.currentPlayerState() !== this.localPlayer
     ) {
       return;
     }
@@ -435,9 +470,17 @@ export class GamePage implements OnInit {
 
   playAgain(): void {
     if (!this.bluetoothService.connected()) {
-      this.sizeChosenState.set(false);
-      this.resetBoard();
-      this.cdr.detectChanges();
+      void this.leaveToHome();
+      return;
+    }
+
+    // Zabrání opakovanému odeslání rematch při zběsilém poklikávání.
+    if (
+      this.localRematchConfirmedState() &&
+      this.isRematchCycle &&
+      !this.winnerState() &&
+      !this.isDrawState()
+    ) {
       return;
     }
 
@@ -461,16 +504,30 @@ export class GamePage implements OnInit {
   }
 
   async leaveToHome(): Promise<void> {
-    if (this.bluetoothService.connected()) {
-      try {
-        await this.bluetoothService.disconnect();
-      } catch (err) {
-        console.error('Failed to disconnect Bluetooth:', err);
-      }
+    if (this.isLeaving) {
+      return;
     }
+    this.isLeaving = true;
 
-    this.resetFullSession('X');
-    await this.router.navigateByUrl('/tabs/home');
+    try {
+      if (this.bluetoothService.connected()) {
+        try {
+          await this.bluetoothService.send({ t: 'leave' });
+        } catch {
+          // Spojení už mohlo spadnout, pokračujeme v odpojení
+        }
+        try {
+          await this.bluetoothService.disconnect();
+        } catch (err) {
+          console.error('Failed to disconnect Bluetooth:', err);
+        }
+      }
+
+      this.resetFullSession('X');
+      await this.router.navigateByUrl('/tabs/home');
+    } finally {
+      this.isLeaving = false;
+    }
   }
 
   resetBoard(): void {
@@ -563,15 +620,13 @@ export class GamePage implements OnInit {
         ? this.bluetoothService.connectedPeer()
         : null;
 
-      const adversaryUser: UserData = connectedPeer
-        ? {
-          id: connectedPeer.userId ?? connectedPeer.deviceId,
-          name: connectedPeer.name || 'Bluetooth Player',
-        }
-        : {
-          id: 'local-opponent',
-          name: winner === 'O' ? 'Player O' : 'Opponent',
-        };
+      const adversaryUser: UserData = {
+        id:
+          connectedPeer?.userId ||
+          connectedPeer?.deviceId ||
+          'bluetooth-opponent',
+        name: connectedPeer?.name || 'Bluetooth Player',
+      };
 
       const result: MatchResult =
         type === 'draw'
