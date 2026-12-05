@@ -12,7 +12,8 @@ export type GameMessage =
   | { t: 'move'; x: number; y: number }
   | { t: 'ready' }
   | { t: 'start'; size?: number; starterIsSelf?: boolean }
-  | { t: 'rematch' };
+  | { t: 'rematch' }
+  | { t: 'hello'; name: string };
 
 export type BluetoothRole = 'central' | 'peripheral' | null;
 
@@ -314,20 +315,40 @@ export class BluetoothService {
     this.listeners.push(
       await BluetoothLowEnergy.addListener('deviceScanned', event => {
         const device = event.device;
-        if (!device.serviceUuids?.some(
-          uuid => uuid.toLowerCase() === this.serviceUuid,
-        )) {
+        if (!device?.deviceId) return;
+
+        // Pokud plugin vrátí serviceUuids, ověříme shodu; pokud je pole prázdné/chybí, zařízení neodfiltrujeme.
+        if (
+          Array.isArray(device.serviceUuids) &&
+          device.serviceUuids.length > 0 &&
+          !device.serviceUuids.some(uuid => uuid.toLowerCase() === this.serviceUuid)
+        ) {
           return;
         }
+
+        const trimmedName = device.name?.trim();
         const peer: BluetoothPeer = {
           deviceId: device.deviceId,
-          name: device.name?.trim() || 'Unknown player',
+          name: trimmedName || 'Unknown player',
           rssi: device.rssi,
         };
-        this.peersState.update(peers => [
-          ...peers.filter(item => item.deviceId !== peer.deviceId),
-          peer,
-        ]);
+
+        this.peersState.update(peers => {
+          const existing = peers.find(item => item.deviceId === peer.deviceId);
+          const resolvedPeer: BluetoothPeer = {
+            ...existing,
+            ...peer,
+            name:
+              trimmedName && trimmedName !== 'Unknown player'
+                ? trimmedName
+                : existing?.name || peer.name,
+          };
+
+          return [
+            ...peers.filter(item => item.deviceId !== peer.deviceId),
+            resolvedPeer,
+          ];
+        });
       }),
     );
 
@@ -355,11 +376,12 @@ export class BluetoothService {
   }
 
   /**
-   * Způsob komunikace:
-   * [1, x, y]             = move
-   * [2]                   = ready
-   * [3] / [3, s] / [3, s, starterIsSender] = start (starterIsSender: 1 = odesílatel hraje X, 0 = O)
-   * [4]                   = rematch
+- Způsob komunikace:
+- [1, x, y]             = move
+- [2]                   = ready
+- [3] / [3, s] / [3, s, starterIsSender] = start (starterIsSender: 1 = odesílatel hraje X, 0 = O)
+- [4]                   = rematch
+- [5, ...utf8Name]      = hello (jméno připojujícího se hráče)
    */
   private encodeMessage(message: GameMessage): number[] {
     switch (message.t) {
@@ -391,6 +413,12 @@ export class BluetoothService {
         return [3];
       case 'rematch':
         return [4];
+      case 'hello': {
+        const bytes = Array.from(
+          new TextEncoder().encode(message.name.trim().slice(0, 20)),
+        );
+        return [5, ...bytes];
+      }
     }
   }
 
@@ -431,6 +459,15 @@ export class BluetoothService {
       }
     } else if (type === 4 && bytes.length === 1) {
       this.messageState.set({ t: 'rematch' });
+    } else if (type === 5 && bytes.length >= 2) {
+      const name = new TextDecoder().decode(new Uint8Array(bytes.slice(1))).trim();
+      if (name) {
+        this.connectedPeerState.set({
+          deviceId: this.connectedDeviceId ?? 'peer',
+          name,
+        });
+        this.messageState.set({ t: 'hello', name });
+      }
     }
   }
 
