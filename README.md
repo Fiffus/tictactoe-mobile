@@ -1,8 +1,8 @@
 # TicTacToe Mobile
 
-Mobilní aplikace pro hraní hry **Piškvorky (Tic-Tac-Toe)** mezi dvěma zařízeními prostřednictvím Bluetooth Low Energy (BLE).
+Mobilní aplikace pro hraní hry **Piškvorky (Tic-Tac-Toe)** mezi dvěma zařízeními prostřednictvím Bluetooth Low Energy (BLE) na platformě Android.
 
-Aplikace je vytvořena pomocí frameworků Ionic a Angular a využívá Capacitor pro spuštění na platformě Android.
+Aplikace je vytvořena pomocí frameworků Ionic, Angular a využívá Capacitor.
 
 ## Použité technologie
 
