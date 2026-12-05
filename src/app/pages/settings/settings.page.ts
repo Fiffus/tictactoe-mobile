@@ -10,7 +10,6 @@ import {
   IonButton,
   IonInput,
   IonIcon,
-  IonToggle,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { personOutline, fingerPrintOutline, bluetoothOutline } from 'ionicons/icons';
@@ -34,7 +33,6 @@ import { UserService } from '../../services/user.service';
     IonButton,
     IonInput,
     IonIcon,
-    IonToggle,
   ],
 })
 export class SettingsPage implements OnInit {
