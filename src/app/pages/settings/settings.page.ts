@@ -1,6 +1,5 @@
-import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, type OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-
 import {
   IonHeader,
   IonToolbar,
@@ -11,18 +10,13 @@ import {
   IonButton,
   IonInput,
   IonIcon,
-  IonToggle
+  IonToggle,
 } from '@ionic/angular';
-
 import { addIcons } from 'ionicons';
-import {
-  personOutline,
-  fingerPrintOutline,
-  bluetoothOutline
-} from 'ionicons/icons';
+import { personOutline, fingerPrintOutline, bluetoothOutline } from 'ionicons/icons';
 
-import { UserService } from '../../services/user.service';
 import { BluetoothService } from '../../services/bluetooth.service';
+import { UserService } from '../../services/user.service';
 
 @Component({
   selector: 'app-settings',
@@ -40,7 +34,7 @@ import { BluetoothService } from '../../services/bluetooth.service';
     IonButton,
     IonInput,
     IonIcon,
-    IonToggle
+    IonToggle,
   ],
 })
 export class SettingsPage implements OnInit {
@@ -55,7 +49,7 @@ export class SettingsPage implements OnInit {
     addIcons({
       personOutline,
       fingerPrintOutline,
-      bluetoothOutline
+      bluetoothOutline,
     });
   }
 
@@ -68,7 +62,7 @@ export class SettingsPage implements OnInit {
   async saveName(): Promise<void> {
     const name = this.playerName.trim();
 
-    console.log("[SETTINGS] NAME: ", name);
+    console.log('[SETTINGS] NAME: ', name);
     if (!name || this.saving || name === this.userService.user()?.name) {
       return;
     }
@@ -77,15 +71,14 @@ export class SettingsPage implements OnInit {
 
     try {
       await this.userService.new(name);
-      console.log("[SETTINGS] CREATED NEW USER");
+      console.log('[SETTINGS] CREATED NEW USER');
       this.playerName = this.userService.user()?.name ?? '';
-      console.log("[SETTINGS] PLAYER NAME HAS BEEN SET");
+      console.log('[SETTINGS] PLAYER NAME HAS BEEN SET');
     } catch (error) {
       console.error('Could not save player name.', error);
     }
     this.saving = false;
     this.cdr.detectChanges();
-    console.log("[SETTINGS] FINISHED SAVING");
+    console.log('[SETTINGS] FINISHED SAVING');
   }
 }
-

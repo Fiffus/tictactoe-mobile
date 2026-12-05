@@ -1,11 +1,8 @@
 import { Injectable, signal } from '@angular/core';
 import { Preferences } from '@capacitor/preferences';
+
+import { type MatchBoardSnapshot, type MatchData, type MatchResult } from '../models/match';
 import { type UserData } from '../models/user';
-import {
-  type MatchBoardSnapshot,
-  type MatchData,
-  type MatchResult,
-} from '../models/match';
 
 @Injectable({
   providedIn: 'root',
@@ -30,7 +27,7 @@ export class MatchService {
     local: UserData,
     adversary: UserData,
     result: MatchResult,
-    snapshot?: MatchBoardSnapshot
+    snapshot?: MatchBoardSnapshot,
   ): Promise<void> {
     await this.initialize();
 
@@ -43,11 +40,9 @@ export class MatchService {
       ...(snapshot ? { snapshot } : {}),
     };
 
-    const updatedHistory = this.historyState().map(previous => ({
+    const updatedHistory = this.historyState().map((previous) => ({
       ...previous,
-      adversary: previous.adversary.id === adversary.id
-        ? adversary
-        : previous.adversary,
+      adversary: previous.adversary.id === adversary.id ? adversary : previous.adversary,
     }));
 
     this.historyState.set([match, ...updatedHistory]);
@@ -59,21 +54,15 @@ export class MatchService {
   }
 
   get totalWins(): number {
-    return this.history().filter(
-      match => match.result === 'win'
-    ).length;
+    return this.history().filter((match) => match.result === 'win').length;
   }
 
   get totalLosses(): number {
-    return this.history().filter(
-      match => match.result === 'loss'
-    ).length;
+    return this.history().filter((match) => match.result === 'loss').length;
   }
 
   get totalDraws(): number {
-    return this.history().filter(
-      match => match.result === 'draw'
-    ).length;
+    return this.history().filter((match) => match.result === 'draw').length;
   }
 
   get winRate(): number {
@@ -117,4 +106,3 @@ export class MatchService {
     });
   }
 }
-

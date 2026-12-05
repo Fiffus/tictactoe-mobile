@@ -1,20 +1,14 @@
-import { ChangeDetectorRef, Component, OnInit, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ChangeDetectorRef, Component, type OnInit, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import {
-  IonHeader,
-  IonToolbar,
-  IonTitle,
-  IonContent,
-  IonButton,
-  IonSpinner,
-} from '@ionic/angular';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
-import { UserService } from '../services/user.service';
-import { MatchService } from '../services/match.service';
-import { BluetoothService, type GameMessage } from '../services/bluetooth.service';
-import { type UserData } from '../models/user';
+import { IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonSpinner } from '@ionic/angular';
+
 import { type MatchBoardSnapshot, type MatchResult } from '../models/match';
+import { type UserData } from '../models/user';
+import { BluetoothService, type GameMessage } from '../services/bluetooth.service';
+import { MatchService } from '../services/match.service';
+import { UserService } from '../services/user.service';
 
 type CellValue = 'X' | 'O' | '';
 type Player = 'X' | 'O';
@@ -36,15 +30,7 @@ interface WinResult {
   templateUrl: './game.page.html',
   styleUrls: ['./game.page.scss'],
   standalone: true,
-  imports: [
-    CommonModule,
-    IonHeader,
-    IonToolbar,
-    IonTitle,
-    IonContent,
-    IonButton,
-    IonSpinner,
-  ],
+  imports: [CommonModule, IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonSpinner],
 })
 export class GamePage implements OnInit {
   private readonly userService = inject(UserService);
@@ -126,8 +112,7 @@ export class GamePage implements OnInit {
         void this.router.navigateByUrl('/tabs/home');
       } else if (!this.wasConnected && connected) {
         this.isLeaving = false;
-        const initialLocal: Player =
-          this.bluetoothService.currentRole === 'central' ? 'O' : 'X';
+        const initialLocal: Player = this.bluetoothService.currentRole === 'central' ? 'O' : 'X';
 
         this.resetFullSession(initialLocal);
         this.lastProcessedMessage = null;
@@ -171,17 +156,12 @@ export class GamePage implements OnInit {
 
       if (msg.t === 'start') {
         if (this.bluetoothService.connected()) {
-          const nextSize =
-            msg.size !== undefined && this.availableSizes.includes(msg.size)
-              ? msg.size
-              : 3;
+          const nextSize = msg.size !== undefined && this.availableSizes.includes(msg.size) ? msg.size : 3;
 
           if (msg.starterIsSelf !== undefined) {
             this.localPlayerState.set(msg.starterIsSelf ? 'X' : 'O');
           } else if (!this.isRematchCycle) {
-            this.localPlayerState.set(
-              this.bluetoothService.currentRole === 'central' ? 'O' : 'X'
-            );
+            this.localPlayerState.set(this.bluetoothService.currentRole === 'central' ? 'O' : 'X');
           }
 
           this.isRematchCycle = false;
@@ -215,11 +195,7 @@ export class GamePage implements OnInit {
           }
 
           // Pokud lokální strana už potvrdila jako první, vybírá plochu soupeř (ten, kdo poslal rematch později).
-          if (
-            !alreadyConfirmedByPeer &&
-            this.localRematchConfirmedState() &&
-            this.rematchSizeChooserState() === null
-          ) {
+          if (!alreadyConfirmedByPeer && this.localRematchConfirmedState() && this.rematchSizeChooserState() === null) {
             this.rematchSizeChooserState.set('peer');
           }
 
@@ -341,10 +317,7 @@ export class GamePage implements OnInit {
   }
 
   get isMyTurn(): boolean {
-    return (
-      this.bluetoothService.connected() &&
-      this.currentPlayerState() === this.localPlayer
-    );
+    return this.bluetoothService.connected() && this.currentPlayerState() === this.localPlayer;
   }
 
   get localPlayerName(): string {
@@ -475,12 +448,7 @@ export class GamePage implements OnInit {
     }
 
     // Zabrání opakovanému odeslání rematch při zběsilém poklikávání.
-    if (
-      this.localRematchConfirmedState() &&
-      this.isRematchCycle &&
-      !this.winnerState() &&
-      !this.isDrawState()
-    ) {
+    if (this.localRematchConfirmedState() && this.isRematchCycle && !this.winnerState() && !this.isDrawState()) {
       return;
     }
 
@@ -604,7 +572,7 @@ export class GamePage implements OnInit {
   private async saveMatchResult(
     type: 'win' | 'draw',
     winner: Player | undefined,
-    snapshot: MatchBoardSnapshot
+    snapshot: MatchBoardSnapshot,
   ): Promise<void> {
     try {
       await this.userService.initialize();
@@ -616,31 +584,16 @@ export class GamePage implements OnInit {
         ? { id: savedUser.id, name: savedUser.name }
         : { id: 'local-user', name: 'Player X' };
 
-      const connectedPeer = this.bluetoothService.connected()
-        ? this.bluetoothService.connectedPeer()
-        : null;
+      const connectedPeer = this.bluetoothService.connected() ? this.bluetoothService.connectedPeer() : null;
 
       const adversaryUser: UserData = {
-        id:
-          connectedPeer?.userId ||
-          connectedPeer?.deviceId ||
-          'bluetooth-opponent',
+        id: connectedPeer?.userId || connectedPeer?.deviceId || 'bluetooth-opponent',
         name: connectedPeer?.name || 'Bluetooth Player',
       };
 
-      const result: MatchResult =
-        type === 'draw'
-          ? 'draw'
-          : winner === this.localPlayer
-            ? 'win'
-            : 'loss';
+      const result: MatchResult = type === 'draw' ? 'draw' : winner === this.localPlayer ? 'win' : 'loss';
 
-      await this.matchService.update(
-        localUser,
-        adversaryUser,
-        result,
-        snapshot
-      );
+      await this.matchService.update(localUser, adversaryUser, result, snapshot);
 
       console.log('Match successfully recorded:', {
         localUser,
@@ -652,11 +605,7 @@ export class GamePage implements OnInit {
     }
   }
 
-  private findWinningLine(
-    board: CellValue[],
-    lastIndex: number,
-    player: Player
-  ): WinResult | null {
+  private findWinningLine(board: CellValue[], lastIndex: number, player: Player): WinResult | null {
     const size = this.boardSizeState();
     const startRow = Math.floor(lastIndex / size);
     const startCol = lastIndex % size;
@@ -688,7 +637,7 @@ export class GamePage implements OnInit {
     startCol: number,
     dr: number,
     dc: number,
-    player: Player
+    player: Player,
   ): number[] {
     const size = this.boardSizeState();
     let r = startRow + dr;

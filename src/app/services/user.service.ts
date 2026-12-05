@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { Preferences } from '@capacitor/preferences';
+
 import { type UserData } from '../models/user';
 
 @Injectable({
@@ -97,4 +98,3 @@ export class UserService {
     }
   }
 }
-

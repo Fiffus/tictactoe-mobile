@@ -12,16 +12,23 @@
           <h2>Player name</h2>
         </div>
 
-        <p class="card-description">
-          Choose the name other players will see.
-        </p>
+        <p class="card-description">Choose the name other players will see.</p>
 
-        <ion-input class="name-input" placeholder="Enter your name" fill="outline" [(ngModel)]="playerName"
-          maxlength="25">
+        <ion-input
+          class="name-input"
+          placeholder="Enter your name"
+          fill="outline"
+          [(ngModel)]="playerName"
+          maxlength="25"
+        >
         </ion-input>
 
-        <ion-button expand="block" class="save-button" [disabled]="saving || !userService.initialized()"
-          (click)="saveName()">
+        <ion-button
+          expand="block"
+          class="save-button"
+          [disabled]="saving || !userService.initialized()"
+          (click)="saveName()"
+        >
           {{ saving ? 'Saving...' : 'Set name' }}
         </ion-button>
       </ion-card-content>
@@ -34,14 +41,10 @@
           <h2>User identifier</h2>
         </div>
 
-        <p class="card-description">
-          Your unique ID used to identify you.
-        </p>
+        <p class="card-description">Your unique ID used to identify you.</p>
 
         <div class="identifier-box">
-          <span class="identifier">
-            {{ userService.user()?.id ?? 'Not initialized' }}
-          </span>
+          <span class="identifier"> {{ userService.user()?.id ?? 'Not initialized' }} </span>
         </div>
       </ion-card-content>
     </ion-card>
